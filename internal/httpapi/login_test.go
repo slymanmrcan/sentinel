@@ -32,6 +32,20 @@ func loginTestServer(t *testing.T, trustProxy bool) (*Server, config.Config) {
 	return New(cfg, db, service, monitor.New(db, cfg)), cfg
 }
 
+func TestLogoutClearsCookieOnSessionDeleteFailure(t *testing.T) {
+	server, _ := loginTestServer(t, false)
+	if err := server.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	response := httptest.NewRecorder()
+	server.handleLogout(response, request, auth.Principal{TokenHash: "test-token"})
+	cookies := response.Result().Cookies()
+	if response.Code != http.StatusOK || len(cookies) != 1 || cookies[0].Name != auth.CookieName || cookies[0].MaxAge >= 0 {
+		t.Fatal("logout should clear the cookie and preserve the existing success response")
+	}
+}
+
 func TestLoginLimitsFailuresAcrossUsernames(t *testing.T) {
 	server, cfg := loginTestServer(t, false)
 	for attempt := 0; attempt < 6; attempt++ {

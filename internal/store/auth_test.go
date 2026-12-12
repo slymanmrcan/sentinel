@@ -8,6 +8,57 @@ import (
 	"time"
 )
 
+func TestUpdateCredentialsRollsBackOnRevocationFailure(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "auth.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	user := User{ID: "u1", Login: "admin", PasswordHash: "old", Role: "admin", CreatedAt: time.Now()}
+	if err := db.CreateUser(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	session := Session{User: user, TokenHash: "token", ExpiresAt: time.Now().Add(time.Hour)}
+	if err := db.CreateSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	// Make only the second statement fail, keeping the original session intact.
+	if _, err := db.db.ExecContext(ctx, "ALTER TABLE sessions RENAME TO saved_sessions"); err != nil {
+		t.Fatal(err)
+	}
+	updated := user
+	updated.Name, updated.PasswordHash = "new name", "new"
+	if err := db.UpdateCredentials(ctx, updated, user.PasswordHash); err == nil {
+		t.Fatal("credential update succeeded without revoking sessions")
+	}
+	if _, err := db.db.ExecContext(ctx, "ALTER TABLE saved_sessions RENAME TO sessions"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	got, err := reopened.SessionByTokenHash(ctx, session.TokenHash)
+	if err != nil || got.User.PasswordHash != user.PasswordHash || got.User.Name != user.Name {
+		t.Fatalf("credentials or session changed despite rollback: %v", err)
+	}
+	if err := reopened.UpdateCredentials(ctx, updated, user.PasswordHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.SessionByTokenHash(ctx, session.TokenHash); !IsNotFound(err) {
+		t.Fatalf("session survived retry: %v", err)
+	}
+	if err := reopened.UpdateCredentials(ctx, user, user.PasswordHash); !IsNotFound(err) {
+		t.Fatalf("stale password update: %v", err)
+	}
+}
+
 func TestLoginFailuresAreAtomicAndExpire(t *testing.T) {
 	ctx := context.Background()
 	db, err := Open(filepath.Join(t.TempDir(), "attempts.db"))

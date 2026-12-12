@@ -141,10 +141,10 @@ yeniden ölç. Her sonucu ilk kayıtla karşılaştır ve ilgili kartın doğrul
 
 ### S04 Proxy ve giriş kilidi
 
-**Kod ve ortam.** [İstemci IP seçimi](../internal/auth/auth.go#L328) varsayılan
+**Kod ve ortam.** [İstemci IP seçimi](../internal/auth/auth.go#L326) varsayılan
 olarak bağlantı adresini kullanır. Tek proxy arkasında ziyaretçiler aynı 15
 dakikalık kilidi paylaşabilir. Güven açıldığında IP için son `X-Forwarded-For`
-öğesi, [origin kontrolünde](../internal/auth/auth.go#L285) ise ilk iletilen host
+öğesi, [origin kontrolünde](../internal/auth/auth.go#L283) ise ilk iletilen host
 ve protokol kullanılır. [Giriş testleri](../internal/httpapi/login_test.go)
 gerçek proxy zincirini kapsamıyor. Genel giriş bütçesi de 429 üretebilir.
 
@@ -195,19 +195,29 @@ S09 karşılaştırmasındaki kayıpları açıklamadan görevi kapatma.
 
 ### S03 Parola değişimi ve oturum iptali
 
-**Kod.** [Açılış eşitlemesi ve parola değişimi](../internal/auth/auth.go)
-kullanıcıyı güncelledikten sonra [ayrı sorguyla](../internal/store/auth.go)
-oturumları siler. İkinci yazma başarısızsa eski oturumlar kalabilir. Sonraki
-açılışta parola zaten eşleşiyorsa iptal yeniden denenmez. Giriş kilidi yalnız
-girişleri birbirine karşı sıralar. [Çıkış](../internal/httpapi/server.go#L206)
-silme hatasında çerezi temizleyip 200 döner. [Panel](../web/app.js#L1170)
-sonuçtan bağımsız olarak giriş sayfasına yönlendirir.
+**Düzeltme · 12 Aralık 2026.** Önceden parola değişimi ile oturum iptali
+ayrı kaydediliyordu. Ayrıca eski parolayı doğrulayan bir giriş, iptalden sonra
+oturum açabiliyordu. [Panelden değişiklik](../internal/auth/auth.go#L222) ve
+[açılış eşitlemesi](../internal/auth/auth.go#L126) artık aynı
+[DuckDB işlemini](../internal/store/auth.go#L57) kullanıyor. Oturum silinemezse
+parola ve profil güncellemesi de geri alınır. Yalnızca profil değişirse
+mevcut oturumlar korunur.
 
-**Karar ve kabul.** Parola yazımı ile oturum iptalinin atomikliğini değerlendir.
-API hata davranışını değiştirmeden önce kullanıcıyla kararlaştır. Geçici DuckDB'de
-iki parola yolunu, profil değişikliğini, ikinci yazmanın hatasını, yeniden açılışı,
-eşzamanlı giriş ve çıkış hatasını sına. Yarım güncelleme kalmamalı. Eski parola
-ile yarışan bir giriş değişimden sonra geçerli oturum bırakmamalı.
+Parola değişikliği bcrypt işlemlerinden sonra giriş kilidini alır. Devam eden
+giriş bitince o oturum da iptal edilir. Doğrulama sırasında parola değişmişse
+eski özete dayanan güncelleme reddedilir. Şema ve API sözleşmesi değişmedi.
+[Çıkış](../internal/httpapi/server.go#L206) silme hatasında yine çerezi temizleyip
+200 döner. Bu durumda sunucudaki oturum süresi dolana veya iptal edilene kadar
+geçerli kalabilir.
+
+**Doğrulama.** [Eşzamanlı giriş testi](../internal/auth/auth_test.go) eski kodda
+üç denemede de geçerli oturum buldu. Düzeltmeden sonra beş tekrar geçti.
+Geçici DuckDB ile iki parola yolu, profil değişimi, [silme hatasından sonra
+yeniden açılış ve tekrar deneme](../internal/store/auth_test.go) ve
+[çıkış hatası](../internal/httpapi/login_test.go) sınandı. macOS arm64 üzerinde
+`make test`, yarış testleri, vet ve derleme geçti. `make vulncheck` bulgu vermedi.
+S16'daki 12 lint bulgusu sürüyor. Değişen satırlarda yeni bulgu yok.
+İzole Linux arm64 ortamında tüm Go testleri ve derleme geçti. Üretime dağıtılmadı.
 
 **Opus taraması.** [Yarış durumu, atomiklik ve çıkış](#opus-s03-oturum-bulguları).
 
@@ -453,18 +463,20 @@ gecikme ve proxy için 5–15 MB RAM. Bakımda güncel tutulacak bir container d
 
 ### Opus S03 oturum bulguları
 
-**Kod · yarış durumu.** [Giriş](../internal/auth/auth.go#L143) kullanıcıyı
-okuma, bcrypt ve [oturum oluşturma](../internal/auth/auth.go#L202) adımlarını
-`loginMu` altında yapar. [Parola değişimi](../internal/auth/auth.go#L232) bu
+Bu bölüm düzeltme öncesindeki durumu anlatır. [Güncel sonuç](#s03-parola-değişimi-ve-oturum-iptali) yukarıdadır.
+
+**Kod · yarış durumu.** [Giriş](../internal/auth/auth.go#L132) kullanıcıyı
+okuma, bcrypt ve [oturum oluşturma](../internal/auth/auth.go#L192) adımlarını
+`loginMu` altında yapar. [Parola değişimi](../internal/auth/auth.go#L222) bu
 kilidi almaz. Giriş eski hash'i okur, değişim parolayı yazıp oturumları siler,
 ardından giriş oturum oluşturur. Bu oturum TTL dolana kadar kalır.
-[Oturum sorgusu](../internal/store/auth.go#L77) parola sürümünü denetlemez.
+[Oturum sorgusu](../internal/store/auth.go#L95) parola sürümünü denetlemez.
 Eski parolayı bilen ve üç saniyede bir giriş yapan biri için olasılık
 değişim başına yaklaşık %2–3. Parola sızıntısından şüphelenilen anda önemlidir.
 
-**Kod · atomiklik.** [Parola yazımı ve oturum silme](../internal/auth/auth.go#L247)
+**Kod · atomiklik.** [Parola yazımı ve oturum silme](../internal/auth/auth.go#L242)
 iki ayrı ifadedir. İkinci yazma başarısızsa parola değişmiş olsa da
-[API 500 döner](../internal/httpapi/server.go#L239). [Açılış eşitlemesinde](../internal/auth/auth.go#L125)
+[API 500 döner](../internal/httpapi/server.go#L239). [Açılış eşitlemesinde](../internal/auth/auth.go#L126)
 süreç kapanır. Sonraki açılışta parola eşleştiği için iptal tekrar denenmez.
 
 **Öneri.** Tek bir store metodu iki ifadeyi `BeginTx` içinde çalıştırmalı ve
@@ -479,7 +491,7 @@ gereksiz karmaşıklık.
 çerezi temizleyip 200 döner. Kalan oturum yalnız token önceden çalındıysa
 kullanılabilir ve TTL ile biter. Hata durumunda çerezi korumak önerilmez. Asıl
 iptal aracı parola değişimidir. İsteğe bağlı olarak silme işlemi
-[giriş hatası kaydındaki](../internal/auth/auth.go#L183) gibi
+[giriş hatası kaydındaki](../internal/auth/auth.go#L173) gibi
 `context.WithoutCancel` kullanabilir.
 
 **Eşzamanlılık.** `TryLock` ve [genel bütçe](../internal/auth/login_budget.go)
@@ -490,12 +502,12 @@ Tek admin için önemsiz. Parola değişimi ve çıkış için test yok.
 
 | Konu | Değerlendirme |
 |---|---|
-| `TRUST_PROXY_HEADERS=false` | **Kod.** Nginx arkasında tüm istemciler [Nginx IP'sini](../internal/auth/auth.go#L338) paylaşır. İnternetten beş hatalı deneme admini 15 dakika kilitler ve tekrarlanabilir. Üretim değeri bilinmiyor. |
-| `true` ve son XFF öğesi | **Kod.** Tek Nginx geçişi ve `$proxy_add_x_forwarded_for` için [doğru](../internal/auth/auth.go#L332). [Testli](../internal/httpapi/login_test.go#L80). |
+| `TRUST_PROXY_HEADERS=false` | **Kod.** Nginx arkasında tüm istemciler [Nginx IP'sini](../internal/auth/auth.go#L336) paylaşır. İnternetten beş hatalı deneme admini 15 dakika kilitler ve tekrarlanabilir. Üretim değeri bilinmiyor. |
+| `true` ve son XFF öğesi | **Kod.** Tek Nginx geçişi ve `$proxy_add_x_forwarded_for` için [doğru](../internal/auth/auth.go#L330). [Testli](../internal/httpapi/login_test.go#L94). |
 | `true` ve kaynak denetimi | **Olası.** XFF bağlantı kaynağına bakılmadan kabul edilir. infra_net'teki ele geçirilmiş bir container IP kilidini atlatabilir veya başka bir IP'yi kilitleyebilir. Önce ağ envanteri çıkarılmalı. |
 | CDN | **Ortam.** Son XFF öğesi CDN uç sunucusu olur. Nginx'te `real_ip` gerekir. |
-| CSRF | **Kod.** Oturuma bağlı token, [sabit zamanlı karşılaştırma](../internal/auth/auth.go#L276), [SameSite=Strict](../internal/auth/auth.go#L260) ve Origin denetimi. Ek önlem gereksiz. |
-| `X-Forwarded-Host` ilk öğesi | **Kod.** Nginx ezmezse [origin denetimi](../internal/auth/auth.go#L309) yanıltılabilir. Tarayıcıda özel başlık CORS ön denetimi gerektirir, Sentinel buna yanıt vermez. CSRF token'ı da gerekir. Değişiklik gereksiz. |
+| CSRF | **Kod.** Oturuma bağlı token, [sabit zamanlı karşılaştırma](../internal/auth/auth.go#L280), [SameSite=Strict](../internal/auth/auth.go#L258) ve Origin denetimi. Ek önlem gereksiz. |
+| `X-Forwarded-Host` ilk öğesi | **Kod.** Nginx ezmezse [origin denetimi](../internal/auth/auth.go#L308) yanıltılabilir. Tarayıcıda özel başlık CORS ön denetimi gerektirir, Sentinel buna yanıt vermez. CSRF token'ı da gerekir. Değişiklik gereksiz. |
 | Hız sınırı | **Kod.** IP başına 5 deneme ve 15 dakika kilit, genel 10 deneme ve 3 saniyede bir dolum. IPv6 kilidi tam adres başına tutulur. Genel bütçe tahmini günde yaklaşık 28.800 ile sınırlar. Bütçeyi tüketerek admin girişini engellemek teorik. Çözümü `limit_req` değil, VPN veya IP izin listesi. |
 | Çerez ve HSTS | **Ortam.** `AUTH_COOKIE_SECURE` varsayılanı `false`. [Uygulama](../internal/httpapi/server.go#L283) HSTS göndermez. Nginx'in işi. `__Host-` öneki gereksiz. |
 

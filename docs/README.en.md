@@ -51,8 +51,8 @@ as fallbacks when the new variables are absent.
 - Global password-check budget: burst of 10, refilling once every 3 seconds
   (20/minute sustained); this short-term budget resets on restart
 - `Retry-After` on rate limits; hourly cleanup of expired attempts older than a day
-- Password changes trigger session revocation in a separate database operation.
-  [Known failure cases (Turkish)](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
+- Password changes and session revocation commit together. Profile-only changes preserve sessions.
+  [Session handling (Turkish)](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
 - Public `/healthz` and login. The dashboard and remaining API routes require a session.
 
 Set `AUTH_COOKIE_SECURE=true` for HTTPS. Keep network deployments behind an HTTPS reverse proxy.

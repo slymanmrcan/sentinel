@@ -122,19 +122,9 @@ func (s *Service) bootstrapAdmin(ctx context.Context) error {
 	if !passwordChanged {
 		user.PasswordHash = existing.PasswordHash
 	}
-	if err := s.store.UpdateBootstrapAdmin(
-		ctx,
-		existing.ID,
-		user.Login,
-		user.Name,
-		user.PasswordHash,
-	); err != nil {
+	user.ID = existing.ID
+	if err := s.store.UpdateCredentials(ctx, user, existing.PasswordHash); err != nil {
 		return fmt.Errorf("synchronize bootstrap admin: %w", err)
-	}
-	if passwordChanged {
-		if err := s.store.DeleteUserSessions(ctx, existing.ID); err != nil {
-			return fmt.Errorf("revoke sessions after bootstrap password sync: %w", err)
-		}
 	}
 	return nil
 }
@@ -244,10 +234,18 @@ func (s *Service) ChangePassword(ctx context.Context, principal Principal, curre
 	if err != nil {
 		return fmt.Errorf("hash new password: %w", err)
 	}
-	if err := s.store.UpdatePassword(ctx, user.ID, string(hash)); err != nil {
+	// Finish any login using the old hash before revoking its session.
+	s.loginMu.Lock()
+	defer s.loginMu.Unlock()
+	previousHash := user.PasswordHash
+	user.PasswordHash = string(hash)
+	if err := s.store.UpdateCredentials(ctx, user, previousHash); err != nil {
+		if store.IsNotFound(err) {
+			return ErrInvalidCredentials
+		}
 		return fmt.Errorf("update password: %w", err)
 	}
-	return s.store.DeleteUserSessions(ctx, user.ID)
+	return nil
 }
 
 func (s *Service) SetSessionCookie(w http.ResponseWriter, rawToken string) {

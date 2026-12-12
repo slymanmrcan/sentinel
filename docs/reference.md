@@ -54,8 +54,8 @@ flowchart LR
   Süresi dolmuş ve bir günden eski giriş denemeleri saatlik temizlenir.
 - Parola bcrypt ile hashlenir.
 - Parola uzunluğu 8 karakter ile bcrypt sınırı olan 72 byte arasındadır.
-- Parola değişimi sonrasında uygulama tüm aktif oturumları silmeye çalışır.
-  [Yazma hatalarında iptal eksik kalabilir](assessment.md#s03-parola-değişimi-ve-oturum-iptali).
+- Parola değişimi ve [kullanıcının tüm oturumlarının iptali](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
+  tek işlemde kaydedilir. Bu sırada gelen giriş isteği bir saniyelik `Retry-After` ile `429` alabilir.
 - `GET /healthz` ve `POST /api/auth/login` oturum istemez. Panel ve diğer
   API uçları oturum gerektirir.
 

@@ -117,12 +117,25 @@ func TestBootstrapCredentialsSynchronizeExistingAdmin(t *testing.T) {
 		AdminPassword: "first-password",
 		SessionTTL:    time.Hour,
 	}
-	if _, err := New(ctx, dataStore, firstConfig); err != nil {
+	first, err := New(ctx, dataStore, firstConfig)
+	if err != nil {
 		t.Fatalf("first New() error = %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "http://sentinel.local/api/auth/login", nil)
+	request.RemoteAddr = "127.0.0.1:1234"
+	_, token, err := first.Login(ctx, request, firstConfig.AdminLogin, firstConfig.AdminPassword)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	updatedConfig := firstConfig
 	updatedConfig.AdminLogin = "admin"
+	if _, err := New(ctx, dataStore, updatedConfig); err != nil {
+		t.Fatal(err)
+	}
+	if session, err := dataStore.SessionByTokenHash(ctx, hashToken(token)); err != nil || session.User.Login != "admin" {
+		t.Fatalf("profile-only sync should preserve the session with updated login: %v", err)
+	}
 	updatedConfig.AdminPassword = "second-password"
 	service, err := New(ctx, dataStore, updatedConfig)
 	if err != nil {
@@ -132,13 +145,64 @@ func TestBootstrapCredentialsSynchronizeExistingAdmin(t *testing.T) {
 		t.Fatalf("old login lookup error = %v, want not found", err)
 	}
 
-	request := httptest.NewRequest(http.MethodPost, "http://sentinel.local/api/auth/login", nil)
-	request.RemoteAddr = "127.0.0.1:1234"
+	if _, err := dataStore.SessionByTokenHash(ctx, hashToken(token)); !store.IsNotFound(err) {
+		t.Fatalf("session after bootstrap password change: %v", err)
+	}
 	if _, _, err := service.Login(ctx, request, "admin", "second-password"); err != nil {
 		t.Fatalf("Login() with synchronized credentials error = %v", err)
 	}
 	if _, _, err := service.Login(ctx, request, "admin", "first-password"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("Login() with old password error = %v, want ErrInvalidCredentials", err)
+	}
+}
+
+func TestChangePasswordRevokesConcurrentLogins(t *testing.T) {
+	ctx := t.Context()
+	db, err := store.Open(filepath.Join(t.TempDir(), "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	cfg := config.Config{AdminLogin: "admin", AdminPassword: "old-password", SessionTTL: time.Hour}
+	service, err := New(ctx, db, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	result, token, err := service.Login(ctx, req, cfg.AdminLogin, cfg.AdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- service.ChangePassword(ctx, Principal{User: result.User}, cfg.AdminPassword, "new-password")
+	}()
+	tokens := []string{token}
+	for range 4 {
+		_, tok, err := service.Login(ctx, req, cfg.AdminLogin, cfg.AdminPassword)
+		var limit *LockoutError
+		if errors.Is(err, ErrInvalidCredentials) || errors.As(err, &limit) {
+			break
+		}
+		if err != nil {
+			t.Error(err)
+			break
+		}
+		tokens = append(tokens, tok)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range tokens {
+		if _, err := db.SessionByTokenHash(ctx, hashToken(tok)); !store.IsNotFound(err) {
+			t.Fatalf("old-password session after password change: %v", err)
+		}
+	}
+	if _, _, err := service.Login(ctx, req, cfg.AdminLogin, cfg.AdminPassword); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("old password login: %v", err)
+	}
+	if _, _, err := service.Login(ctx, req, cfg.AdminLogin, "new-password"); err != nil {
+		t.Fatal(err)
 	}
 }
 

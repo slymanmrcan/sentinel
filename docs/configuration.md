@@ -39,8 +39,8 @@ bunların yerine geçer.
 
 `ADMIN_PASSWORD` ve eski `AUTH_PASSWORD` boşken mevcut admin hesabı değiştirilmez. Panelden değiştirdiğin
 parolanın restart sonrası korunması için bu değeri boş bırak. Kurtarma/reset için
-tekrar doldurup yeniden başlat. Parola değişince uygulama oturumları silmeyi dener.
-İkinci yazma başarısız olursa [oturum iptali eksik kalabilir](assessment.md#s03-parola-değişimi-ve-oturum-iptali).
+tekrar doldurup yeniden başlat. Parola değişimi ve [oturum iptali](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
+aynı işlemde kaydedilir. Yalnızca ad veya giriş adı değişirse oturumlar korunur.
 
 Eski kurulumlarda `ADMIN_EMAIL` ve `AUTH_USER`, `ADMIN_LOGIN` boşsa;
 `AUTH_PASSWORD`, `ADMIN_PASSWORD` boşsa fallback olarak okunur. Compose yalnızca
@@ -102,10 +102,10 @@ Bu ayarı yalnızca doğrudan erişimi güvenilir proxy ile sınırladıktan ve
 başlıkları doğruladıktan sonra aç. Aynı Docker ağındaki diğer istemcileri de
 hesaba kat. Kapalıyken tek proxy arkasındaki ziyaretçiler aynı IP kilidini paylaşabilir.
 
-- [İstemci IP](../internal/auth/auth.go#L328) için son `X-Forwarded-For`
+- [İstemci IP](../internal/auth/auth.go#L326) için son `X-Forwarded-For`
   öğesi kullanılır. Eksik veya geçersizse bağlantı adresine dönülür. CDN
   varsa proxy'nin gerçek istemci adresini güvenilir biçimde belirlediğini doğrula.
-- [Origin kontrolü](../internal/auth/auth.go#L285) güven açıkken
+- [Origin kontrolü](../internal/auth/auth.go#L283) güven açıkken
   `X-Forwarded-Host` ve `X-Forwarded-Proto` başlıklarının **ilk** öğelerini
   kullanır. Proxy bu alanları kendisi yazmalı. `AUTH_ALLOWED_ORIGINS` ek izin
   sağlar. Listede eşleşme yoksa istek adresiyle karşılaştırma devam eder.

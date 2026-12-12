@@ -52,18 +52,36 @@ func (s *Store) FirstAdmin(ctx context.Context) (User, error) {
 	return user, err
 }
 
-func (s *Store) UpdateBootstrapAdmin(ctx context.Context, userID, login, name, passwordHash string) error {
-	_, err := s.db.ExecContext(ctx, `
+// UpdateCredentials revokes sessions atomically when the password changes.
+// Match the verified hash so a concurrent password change cannot be overwritten.
+func (s *Store) UpdateCredentials(ctx context.Context, user User, previousHash string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	result, err := tx.ExecContext(ctx, `
 		UPDATE users
 		SET email = ?, name = ?, password_hash = ?
-		WHERE id = ?
-	`, login, name, passwordHash, userID)
-	return err
-}
-
-func (s *Store) UpdatePassword(ctx context.Context, userID, passwordHash string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET password_hash = ? WHERE id = ?`, passwordHash, userID)
-	return err
+		WHERE id = ? AND password_hash = ?
+	`, user.Login, user.Name, user.PasswordHash, user.ID, previousHash)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	if user.PasswordHash != previousHash {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, user.ID); err != nil {
+			return fmt.Errorf("revoke user sessions: %w", err)
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) CreateSession(ctx context.Context, session Session) error {
@@ -92,11 +110,6 @@ func (s *Store) SessionByTokenHash(ctx context.Context, tokenHash string) (Sessi
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
-	return err
-}
-
-func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err
 }
 
