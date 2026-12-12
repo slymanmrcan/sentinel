@@ -119,10 +119,15 @@ için örnekleme anları arasındaki fark kesin olarak bilinmiyor. RAM ve swap
 hesapları, kök ve ek disk dolulukları kontrol edildi. RAM için `free` ve
 gopsutil sonuçları kendi hesaplama yöntemleriyle yeniden üretildi.
 
-**Eksik karşılaştırma.** [Kontrol listesine](linux-validation.md) göre iki
-ayrı `collected_at` için Sentinel satırını Docker sağlığı, istatistikleri ve
-cgroup verileriyle karşılaştır. Canlı host örneğindeki eksik alanları ve
-geçmişte bulunmayan 5 ve 15 dakikalık yükleri ayrıca kontrol et.
+**Dağıtım sonrası container örnekleri.** İki farklı `collected_at` için
+toplama tamdı. Çalışan tüm satırlarda CPU ve bellek istatistikleri mevcuttu.
+Sentinel'in sağlık durumu, PIDS ve bellek limiti iki turda da Docker ile
+eşleşti. Canlı host örneğinde yalnız CPU sıcaklığı eksikti.
+
+**Eksik karşılaştırma.** Docker ve API farklı anlarda okundu. Bellek
+farkının nedeni belirlenemedi. CPU yüzdeleri de farklı süreleri kapsıyor.
+[Aynı zaman aralığında](linux-validation.md) cgroup v2 sayaçlarını ve
+geçmişte bulunmayan 5 ve 15 dakikalık yükleri canlı örneklerle karşılaştır.
 
 **İlk kayıt için kabul.** [Kontrol listesini](linux-validation.md) S01 öncesinde
 mevcut kurulumda uygula. CPU, RAM, swap, yük
