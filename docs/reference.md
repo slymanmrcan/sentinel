@@ -122,6 +122,13 @@ Bir dilimdeki bütün değerler eksikse o alan grafikte boş gösterilir. Hiç �
 olmayan dilimler sorguda satır üretmez. Canlı eklemede ayrıca
 [aynı dakikadaki ölçümler atlanabilir](assessment.md#s05-canlı-grafik-ve-zaman-aralığı).
 
+Canlı ölçümde `unavailable` listesindeki `network` hem toplamları hem hızları,
+`network_rate` yalnız ağ hızlarını, `disk_io` disk hızlarını geçersiz kılar.
+İlk okumada, kesintiden sonra, cihaz kümesi değiştiğinde veya sayaç gerilediğinde
+ilgili hız için iki karşılaştırılabilir örnek beklenir. Bu sırada sayısal
+alanlardaki sıfırları ölçüm olarak kullanma. Geçmiş yalnız hızları sakladığı
+için ağ hızı olmayan dilimler eskisi gibi `network` ile işaretlenir.
+
 Ağ kartı alış ve gönderim hızlarıyla arayüzlerin birikimli bayt sayaçlarını
 gösterir. Sayaçlar arayüz yeniden oluşturulduğunda sıfırlanabilir. Varsayılan
 toplama bridge, veth ve loopback dahil olabilir. Kapsamı `NETWORK_INTERFACES`

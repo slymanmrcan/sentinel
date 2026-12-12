@@ -219,12 +219,13 @@ function renderRealtime(metric) {
     setText('networkTotal', unavailable.has('network') ? '—' : formatBytes(netRxTotal + netTxTotal));
     setText('networkInTotal', unavailable.has('network') ? '—' : formatBytes(netRxTotal));
     setText('networkOutTotal', unavailable.has('network') ? '—' : formatBytes(netTxTotal));
-    setText('networkInRate', unavailable.has('network') ? '—' : formatRate(metric.net_rx_bps));
-    setText('networkOutRate', unavailable.has('network') ? '—' : formatRate(metric.net_tx_bps));
-    setWidth('networkBar', logarithmicWidth((metric.net_rx_bps || 0) + (metric.net_tx_bps || 0)));
+    const missingRate = unavailable.has('network') || unavailable.has('network_rate');
+    setText('networkInRate', missingRate ? '—' : formatRate(metric.net_rx_bps));
+    setText('networkOutRate', missingRate ? '—' : formatRate(metric.net_tx_bps));
+    setWidth('networkBar', missingRate ? 0 : logarithmicWidth((metric.net_rx_bps || 0) + (metric.net_tx_bps || 0)));
     setText('diskReadValue', unavailable.has('disk_io') ? '—' : formatRate(metric.disk_read_bps));
     setText('diskWriteValue', unavailable.has('disk_io') ? '—' : formatRate(metric.disk_write_bps));
-    setWidth('diskIOBar', logarithmicWidth((metric.disk_read_bps || 0) + (metric.disk_write_bps || 0)));
+    setWidth('diskIOBar', unavailable.has('disk_io') ? 0 : logarithmicWidth((metric.disk_read_bps || 0) + (metric.disk_write_bps || 0)));
 
     setText('cpuModel', metric.cpu_model || '—');
     setText('osName', metric.os || '—');
@@ -346,7 +347,9 @@ function snapshotIsStale(timestamp, maxAgeSeconds) {
 }
 
 function chartMetric(metric, field, availability) {
-    return (metric.unavailable || []).includes(availability) ? null : Number(metric[field]) || 0;
+    const missing = metric.unavailable || [];
+    if (missing.includes(availability) || (availability === 'network' && missing.includes('network_rate'))) return null;
+    return Number(metric[field]) || 0;
 }
 
 function updatePercentMetric(prefix, rawValue, unavailable = false) {

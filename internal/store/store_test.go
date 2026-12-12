@@ -86,6 +86,32 @@ func TestSettingRoundTrip(t *testing.T) {
 	}
 }
 
+func TestHistoryDistinguishesMissingRatesFromZero(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "rates.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	now := time.Now()
+	for _, m := range []Metric{
+		{Timestamp: now.Add(-time.Minute), Unavailable: []string{"network_rate", "disk_io"}, NetRxTotal: 50},
+		{Timestamp: now.Add(-30 * time.Second), Unavailable: []string{"network"}},
+		{Timestamp: now},
+	} {
+		if err := db.InsertMetric(t.Context(), m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history, err := db.History(t.Context(), "1h")
+	if err != nil || len(history) != 3 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+	if len(history[0].Unavailable) != 2 || history[0].Unavailable[0] != "network" || history[0].Unavailable[1] != "disk_io" ||
+		len(history[1].Unavailable) != 1 || history[1].Unavailable[0] != "network" || len(history[2].Unavailable) != 0 {
+		t.Fatalf("unexpected rate availability: %+v", history)
+	}
+}
+
 func TestUnavailableMeasurementsDoNotBecomeZeroBaselines(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "partial.db"))
 	if err != nil {

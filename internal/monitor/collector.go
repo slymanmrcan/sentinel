@@ -45,11 +45,13 @@ type Collector struct {
 	lastAlert    map[string]time.Time
 }
 
+// Each pair holds RX/TX or read/write bytes for one device. Comparing devices
+// individually prevents one counter reset from being hidden by another's growth.
+type byteCounters map[string][2]uint64
+
 type ioSample struct {
-	at           time.Time
-	netRx, netTx uint64
-	diskRead     uint64
-	diskWrite    uint64
+	at             time.Time
+	network, disks byteCounters
 }
 
 func New(dataStore *store.Store, cfg config.Config) *Collector {
@@ -290,44 +292,38 @@ func (c *Collector) snapshot() store.Metric {
 	} else {
 		unavailable = append(unavailable, "load")
 	}
-	netRxBps, netTxBps, netRxTotal, netTxTotal, diskReadBps, diskWriteBps, throughputUnavailable := c.sampleThroughput()
-	unavailable = append(unavailable, throughputUnavailable...)
 	cpuTemp, tempAvailable := c.cpuTemperature()
 	if !tempAvailable {
 		unavailable = append(unavailable, "cpu_temp")
 	}
 
-	return store.Metric{
-		Timestamp:    time.Now(),
-		CPUPercent:   cpuPercent,
-		CPUCores:     cpuCores,
-		CPUModel:     cpuModel,
-		CPUTemp:      cpuTemp,
-		Load1:        load1,
-		Load5:        load5,
-		Load15:       load15,
-		RAMPercent:   ramPercent,
-		RAMUsed:      ramUsed,
-		RAMTotal:     ramTotal,
-		SwapPercent:  swapPercent,
-		SwapUsed:     swapUsed,
-		SwapTotal:    swapTotal,
-		DiskPercent:  diskPercent,
-		DiskUsed:     diskUsed,
-		DiskTotal:    diskTotal,
-		Filesystems:  filesystems,
-		NetRxBps:     netRxBps,
-		NetTxBps:     netTxBps,
-		NetRxTotal:   netRxTotal,
-		NetTxTotal:   netTxTotal,
-		DiskReadBps:  diskReadBps,
-		DiskWriteBps: diskWriteBps,
-		OS:           osName,
-		HostName:     hostName,
-		Uptime:       uptime,
-		Processes:    processes,
-		Unavailable:  unavailable,
+	metric := store.Metric{
+		Timestamp:   time.Now(),
+		CPUPercent:  cpuPercent,
+		CPUCores:    cpuCores,
+		CPUModel:    cpuModel,
+		CPUTemp:     cpuTemp,
+		Load1:       load1,
+		Load5:       load5,
+		Load15:      load15,
+		RAMPercent:  ramPercent,
+		RAMUsed:     ramUsed,
+		RAMTotal:    ramTotal,
+		SwapPercent: swapPercent,
+		SwapUsed:    swapUsed,
+		SwapTotal:   swapTotal,
+		DiskPercent: diskPercent,
+		DiskUsed:    diskUsed,
+		DiskTotal:   diskTotal,
+		Filesystems: filesystems,
+		OS:          osName,
+		HostName:    hostName,
+		Uptime:      uptime,
+		Processes:   processes,
+		Unavailable: unavailable,
 	}
+	c.sampleThroughput(&metric)
+	return metric
 }
 
 func firstFloat(values []float64) float64 {
@@ -337,75 +333,76 @@ func firstFloat(values []float64) float64 {
 	return values[0]
 }
 
-func (c *Collector) sampleThroughput() (float64, float64, uint64, uint64, float64, float64, []string) {
-	var netRx, netTx, diskRead, diskWrite uint64
-	unavailable := make([]string, 0, 2)
-	if counters, err := c.networkCounters(); err == nil && len(counters) > 0 {
-		var found bool
-		netRx, netTx, found = selectedNetworkCounters(counters, c.cfg.NetworkInterfaces)
-		if !found {
-			unavailable = append(unavailable, "network")
-		}
-	} else {
-		unavailable = append(unavailable, "network")
+func (c *Collector) sampleThroughput(metric *store.Metric) {
+	var current ioSample
+	if counters, err := c.networkCounters(); err == nil {
+		current.network = selectedNetworkCounters(counters, c.cfg.NetworkInterfaces)
 	}
-	if counters, err := disk.IOCounters(); err == nil && len(counters) > 0 {
-		for _, counter := range counters {
-			diskRead += counter.ReadBytes
-			diskWrite += counter.WriteBytes
+	if counters, err := disk.IOCounters(); err == nil {
+		current.disks = make(byteCounters, len(counters))
+		for name, counter := range counters {
+			current.disks[name] = [2]uint64{counter.ReadBytes, counter.WriteBytes}
 		}
-	} else {
-		unavailable = append(unavailable, "disk_io")
 	}
 
 	c.throughputMu.Lock()
-	defer c.throughputMu.Unlock()
-	now := time.Now()
-	current := ioSample{at: now, netRx: netRx, netTx: netTx, diskRead: diskRead, diskWrite: diskWrite}
+	current.at = time.Now()
 	previous := c.lastSample
 	c.lastSample = current
-	if previous.at.IsZero() {
-		return 0, 0, netRx, netTx, 0, 0, unavailable
-	}
-	elapsed := now.Sub(previous.at).Seconds()
-	if elapsed <= 0 {
-		return 0, 0, netRx, netTx, 0, 0, unavailable
-	}
-	return rate(netRx, previous.netRx, elapsed),
-		rate(netTx, previous.netTx, elapsed),
-		netRx,
-		netTx,
-		rate(diskRead, previous.diskRead, elapsed),
-		rate(diskWrite, previous.diskWrite, elapsed),
-		unavailable
+	c.throughputMu.Unlock()
+	current.applyRates(previous, metric)
 }
 
-func selectedNetworkCounters(counters []gnet.IOCountersStat, selected []string) (uint64, uint64, bool) {
-	if len(selected) == 0 {
-		if len(counters) == 0 {
+func (current ioSample) applyRates(previous ioSample, metric *store.Metric) {
+	elapsed := current.at.Sub(previous.at).Seconds()
+	for _, pair := range current.network {
+		metric.NetRxTotal += pair[0]
+		metric.NetTxTotal += pair[1]
+	}
+	var ok bool
+	metric.NetRxBps, metric.NetTxBps, ok = current.network.rates(previous.network, elapsed)
+	if len(current.network) == 0 {
+		metric.Unavailable = append(metric.Unavailable, "network")
+	} else if !ok {
+		metric.Unavailable = append(metric.Unavailable, "network_rate")
+	}
+	metric.DiskReadBps, metric.DiskWriteBps, ok = current.disks.rates(previous.disks, elapsed)
+	if !ok {
+		metric.Unavailable = append(metric.Unavailable, "disk_io")
+	}
+}
+
+func (current byteCounters) rates(previous byteCounters, seconds float64) (float64, float64, bool) {
+	if seconds <= 0 || len(current) == 0 || len(current) != len(previous) {
+		return 0, 0, false
+	}
+	var in, out uint64
+	for name, now := range current {
+		before, found := previous[name]
+		if !found || now[0] < before[0] || now[1] < before[1] {
 			return 0, 0, false
 		}
-		var rx, tx uint64
-		for _, counter := range counters {
-			rx += counter.BytesRecv
-			tx += counter.BytesSent
-		}
-		return rx, tx, true
+		in += now[0] - before[0]
+		out += now[1] - before[1]
 	}
+	return float64(in) / seconds, float64(out) / seconds, true
+}
+
+func selectedNetworkCounters(counters []gnet.IOCountersStat, selected []string) byteCounters {
 	wanted := make(map[string]bool, len(selected))
 	for _, name := range selected {
 		wanted[name] = true
 	}
-	var received, sent uint64
-	found := 0
+	result := make(byteCounters)
 	for _, counter := range counters {
-		if wanted[counter.Name] {
-			found++
-			received += counter.BytesRecv
-			sent += counter.BytesSent
+		if len(wanted) == 0 || wanted[counter.Name] {
+			result[counter.Name] = [2]uint64{counter.BytesRecv, counter.BytesSent}
 		}
 	}
-	return received, sent, found == len(wanted)
+	if len(result) < len(wanted) {
+		return nil
+	}
+	return result
 }
 
 func hasUnavailable(unavailable []string, names ...string) bool {
@@ -419,13 +416,6 @@ func hasUnavailable(unavailable []string, names ...string) bool {
 		}
 	}
 	return false
-}
-
-func rate(current, previous uint64, seconds float64) float64 {
-	if current < previous || seconds <= 0 {
-		return 0
-	}
-	return float64(current-previous) / seconds
 }
 
 func (c *Collector) evaluateAnomalies(ctx context.Context, metric store.Metric) {

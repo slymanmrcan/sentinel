@@ -11,7 +11,7 @@ import (
 func (s *Store) InsertMetric(ctx context.Context, metric Metric) error {
 	value := func(name string, raw any) any {
 		for _, unavailable := range metric.Unavailable {
-			if unavailable == name {
+			if unavailable == name || (name == "network" && unavailable == "network_rate") {
 				return nil
 			}
 		}

@@ -29,6 +29,22 @@ test('old host samples are never labelled Healthy', () => {
     assert.notEqual(d.element('.health-chip').dataset.state, 'healthy');
 });
 
+test('missing rates leave totals visible and a gap in the chart', () => {
+    const d = dashboard();
+    d.run(`renderRealtime({ts:new Date().toISOString(), unavailable:['network_rate','disk_io'],
+        net_rx_total:1024, net_tx_total:512, net_rx_bps:1024, disk_write_bps:1024});`);
+    assert.equal(d.element('networkInTotal').textContent, '1 KB');
+    assert.equal(d.element('networkOutTotal').textContent, '512 B');
+    for (const id of ['networkInRate', 'networkOutRate', 'diskReadValue', 'diskWriteValue']) {
+        assert.equal(d.element(id).textContent, '—');
+    }
+    for (const id of ['networkBar', 'diskIOBar']) assert.equal(d.element(id).style.width, '0%');
+    assert.equal(d.run(`chartMetric({net_rx_bps:0,unavailable:['network_rate']},'net_rx_bps','network')`), null);
+    d.run(`renderRealtime({ts:new Date().toISOString(), net_rx_bps:0, disk_read_bps:0});`);
+    assert.equal(d.element('networkInRate').textContent, '0 B/s');
+    assert.equal(d.element('diskReadValue').textContent, '0 B/s');
+});
+
 test('an empty Docker inventory is not proof all workloads are healthy', () => {
     const d = dashboard();
     d.run(`renderContainers({enabled:true,available:true,collected_at:new Date().toISOString(),containers:[]});`);

@@ -182,7 +182,7 @@ kullanıcıyı güncelledikten sonra [ayrı sorguyla](../internal/store/auth.go)
 oturumları siler. İkinci yazma başarısızsa eski oturumlar kalabilir. Sonraki
 açılışta parola zaten eşleşiyorsa iptal yeniden denenmez. Giriş kilidi yalnız
 girişleri birbirine karşı sıralar. [Çıkış](../internal/httpapi/server.go#L206)
-silme hatasında çerezi temizleyip 200 döner. [Panel](../web/app.js#L1167)
+silme hatasında çerezi temizleyip 200 döner. [Panel](../web/app.js#L1170)
 sonuçtan bağımsız olarak giriş sayfasına yönlendirir.
 
 **Karar ve kabul.** Parola yazımı ile oturum iptalinin atomikliğini değerlendir.
@@ -195,10 +195,10 @@ ile yarışan bir giriş değişimden sonra geçerli oturum bırakmamalı.
 
 ### S05 Canlı grafik ve zaman aralığı
 
-**Kod ve yerel deney.** [Canlı ekleme](../web/app.js#L492) yalnız `1h` için
-çalışır. [Dakika etiketi](../web/app.js#L1297) son etiketle aynıysa yeni örnek
+**Kod ve yerel deney.** [Canlı ekleme](../web/app.js#L495) yalnız `1h` için
+çalışır. [Dakika etiketi](../web/app.js#L1300) son etiketle aynıysa yeni örnek
 atlanır. 360 nokta sınırı geçen süreyi ölçmez. Daha uzun aralıklar ilk yüklemede
-ve aralık seçiminde [geçmişi okur](../web/app.js#L381).
+ve aralık seçiminde [geçmişi okur](../web/app.js#L384).
 
 Boş grafiğe tam dakika başından itibaren her 30 saniyede bir dönüşümlü %10 ve
 %97 CPU örnekleri verildi. Tarayıcı saati her adımda örnek zamanına eşitlendi.
@@ -213,11 +213,14 @@ yenileme ve eksik değer davranışını ayrı doğrula.
 
 ### S07 Sayaç kesintisi ve hız hesabı
 
-**Kod.** [Hız hesabı](../internal/monitor/collector.go#L340) hata veya eksik
-arayüz durumunda da ortak son örneği değiştirir. Sıfır veya kısmi toplam
-sonraki aralıkta sahte sıçrama üretebilir. İlk okumada ve sayaç gerilediğinde
-hız sıfır döner. [Mevcut test](../internal/monitor/collector_test.go) yardımcı
-hesabı sınar. Panelde aynı `network` işareti hem hızları hem toplamları gizler.
+**Çözüm.** [Hız hesabı](../internal/monitor/collector.go#L356) her arayüz ve
+disk için ardışık sayaçları ayrı karşılaştırır. Böylece bir cihazdaki artış
+diğerinin sıfırlanmasını gizlemez. Eksik kaynak diğer kaynağın hızını bozmaz.
+[Toplayıcı testleri](../internal/monitor/collector_test.go) ilk okuma,
+kesinti, cihaz değişimi, sıfırlanma, toparlanma ve gerçek sıfırı kapsar.
+[Geçici DuckDB](../internal/store/store_test.go) ve [panel testleri](../tests/dashboard.test.cjs)
+geçersiz hızın sıfır görünmediğini doğruladı. [API etkisi](reference.md#ölçümler-ve-geçmiş)
+mevcut işaret listesiyle sınırlı. Geçmiş kayıtlar yeniden hesaplanmadı.
 
 **Kabul.** S06 ve S08 öncesinde ağ ve disk geçerliliğini bağımsız sına.
 İlk okuma, tek kaynak hatası, eksik arayüz, sayaç sıfırlanması, normale dönüş
@@ -227,7 +230,7 @@ ve API etkisini kontrol et. Sözleşme değişikliği gerekirse önce karar al.
 
 ### S06 Disk trafiğinde çift sayım
 
-**Kod ve ortam.** [Toplayıcı](../internal/monitor/collector.go#L352) filtre
+**Kod ve ortam.** [Toplayıcı](../internal/monitor/collector.go#L341) filtre
 vermeden [gopsutil disk sayaçlarını](https://github.com/shirou/gopsutil/blob/v3.24.5/disk/disk_linux.go#L372)
 toplar. [Disk ve bölüm sayaçları](https://www.kernel.org/doc/html/latest/admin-guide/iostats.html)
 aynı aktarımı içerebilir. Gerçek sapma aygıt ağacına bağlıdır. Disk doluluk
@@ -239,9 +242,9 @@ kez sayılmalı, iki bağımsız diskin trafiği korunmalı. S09 ile karşılaş
 
 ### S08 Ağ kapsamı ve düşük hızlar
 
-**Kod ve yerel deney.** [Arayüz listesi](../internal/monitor/collector.go#L383)
+**Kod ve yerel deney.** [Arayüz listesi](../internal/monitor/collector.go#L391)
 boşsa tüm sayaçlar toplanır. Docker bridge, veth ve loopback aynı trafiği
-birden çok kez yansıtabilir. [formatRate](../web/app.js#L1285) ağ ve disk için
+birden çok kez yansıtabilir. [formatRate](../web/app.js#L1288) ağ ve disk için
 ortaktır. `0.5` girdisi negatif birim indeksi nedeniyle `512 undefined/s` üretti.
 
 **Karar ve kabul.** Fiziksel ve sanal arayüz kapsamını belirle. Kullanıcının
@@ -282,7 +285,7 @@ sayılmalı. Dakikalık tarama, iki dakikalık pencere, 201 kayıt, en çok 200 
 ### S13 Veritabanı kesintisi ve bildirimler
 
 **Kod.** [Alarm değerlendirmesi](../internal/monitor/collector.go#L217) ölçüm
-yazımından önce yapılır. [Kural okuması](../internal/monitor/collector.go#L487)
+yazımından önce yapılır. [Kural okuması](../internal/monitor/collector.go#L477)
 başarısızsa gözlemci çağrılmaz. [Bildirim koordinatörü](../internal/notify/engine.go#L358)
 kuyruğu ve gönderim denemesini aynı DuckDB'ye kaydetmeden yeni isteği başlatmaz.
 [Ölçüm yazma testi](../internal/monitor/collector_test.go) diğer tabloları

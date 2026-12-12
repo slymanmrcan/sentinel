@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,16 +13,57 @@ import (
 	"github.com/slymanmrcan/sentinel/internal/store"
 )
 
-func TestRateHandlesDeltasAndCounterReset(t *testing.T) {
-	if got := rate(250, 100, 5); got != 30 {
-		t.Fatalf("rate() = %v, want 30", got)
+func TestRatesRequireComparableCounters(t *testing.T) {
+	before := byteCounters{"a": {100, 200}, "b": {50, 80}}
+	now := byteCounters{"a": {250, 210}, "b": {50, 80}}
+	if in, out, ok := now.rates(before, 5); !ok || in != 30 || out != 2 {
+		t.Fatalf("rates = %v, %v, %t", in, out, ok)
 	}
-	if got := rate(10, 100, 5); got != 0 {
-		t.Fatalf("rate() after counter reset = %v, want 0", got)
+	if _, _, ok := now.rates(before, 0); ok {
+		t.Fatal("accepted zero sampling interval")
 	}
-	if got := rate(100, 100, 0); got != 0 {
-		t.Fatalf("rate() with zero elapsed time = %v, want 0", got)
+	for _, changed := range []byteCounters{
+		nil, {"a": {250, 210}}, {"a": {250, 210}, "c": {50, 80}},
+		{"a": {10, 200}, "b": {500, 80}}, {"a": {250, 210}, "b": {50, 79}},
+	} {
+		if in, out, ok := changed.rates(before, 5); ok || in != 0 || out != 0 {
+			t.Fatalf("invalid pair produced rates for %v", changed)
+		}
 	}
+}
+
+func TestIndependentRateRecovery(t *testing.T) {
+	var previous ioSample
+	step := func(network, disks byteCounters, missing ...string) store.Metric {
+		t.Helper()
+		sample := ioSample{at: previous.at.Add(5 * time.Second), network: network, disks: disks}
+		var m store.Metric
+		sample.applyRates(previous, &m)
+		previous = sample
+		if !slices.Equal(m.Unavailable, missing) {
+			t.Fatalf("unavailable = %v, want %v", m.Unavailable, missing)
+		}
+		return m
+	}
+	net := byteCounters{"eth0": {100, 50}}
+	disk := byteCounters{"sda": {200, 70}}
+	first := step(net, disk, "network_rate", "disk_io")
+	if first.NetRxTotal != 100 || first.NetTxTotal != 50 {
+		t.Fatalf("first totals lost: %+v", first)
+	}
+	step(net, disk) // Valid zero traffic.
+	busy := byteCounters{"sda": {250, 75}}
+	if m := step(nil, busy, "network"); m.DiskReadBps != 10 || m.DiskWriteBps != 1 {
+		t.Fatalf("network failure affected disk: %+v", m)
+	}
+	step(net, busy, "network_rate")
+	more := byteCounters{"eth0": {150, 55}}
+	if m := step(more, nil, "disk_io"); m.NetRxBps != 10 || m.NetTxBps != 1 {
+		t.Fatalf("disk failure affected network: %+v", m)
+	}
+	step(more, busy, "disk_io")
+	step(net, busy, "network_rate") // Counter reset.
+	step(more, busy)
 }
 
 func TestContainerIntervalPersists(t *testing.T) {
@@ -54,13 +96,14 @@ func TestSelectedNetworkCounters(t *testing.T) {
 		{Name: "docker0", BytesRecv: 500, BytesSent: 300},
 		{Name: "tailscale0", BytesRecv: 25, BytesSent: 10},
 	}
-	received, sent, found := selectedNetworkCounters(counters, []string{"eth0", "tailscale0"})
-	if received != 125 || sent != 50 || !found {
-		t.Fatalf("selectedNetworkCounters() = (%d, %d, %t), want (125, 50, true)", received, sent, found)
+	selected := selectedNetworkCounters(counters, []string{"eth0", "tailscale0"})
+	if len(selected) != 2 || selected["eth0"] != [2]uint64{100, 40} || selected["tailscale0"] != [2]uint64{25, 10} {
+		t.Fatalf("wrong network selection: %v", selected)
 	}
-	if _, _, found := selectedNetworkCounters(counters, []string{"missing0"}); found {
-		t.Fatal("selectedNetworkCounters() reported a missing interface as found")
+	if selectedNetworkCounters(counters, []string{"eth0", "missing0"}) != nil {
+		t.Fatal("accepted incomplete interface selection")
 	}
+
 }
 
 func TestHasUnavailable(t *testing.T) {
