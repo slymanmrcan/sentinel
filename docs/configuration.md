@@ -111,6 +111,36 @@ hesaba kat. Kapalıyken tek proxy arkasındaki ziyaretçiler aynı IP kilidini p
   sağlar. Listede eşleşme yoksa istek adresiyle karşılaştırma devam eder.
   `Origin` yoksa bu kontrol geçer. Oturum gerektiren yazmalarda CSRF denetimi sürer.
 
+### S04 salt okunur kontrol
+
+Çalışan Sentinel'in ayarlarını sunucuda kontrol et. Aşağıdaki komutlar
+origin değerini, parolaları ve diğer container adlarını göstermez.
+
+```sh
+docker exec sentinel sh -c '
+  printf "TRUST_PROXY_HEADERS=%s AUTH_COOKIE_SECURE=%s\n" \
+    "${TRUST_PROXY_HEADERS:-false}" "${AUTH_COOKIE_SECURE:-false}"
+  if [ -n "${AUTH_ALLOWED_ORIGINS:-}" ]; then
+    echo AUTH_ALLOWED_ORIGINS=set
+  else
+    echo AUTH_ALLOWED_ORIGINS=empty
+  fi
+'
+docker inspect --format 'host_network={{eq .HostConfig.NetworkMode "host"}} networks={{len .NetworkSettings.Networks}} published_8000={{if index .NetworkSettings.Ports "8000/tcp"}}yes{{else}}no{{end}}' sentinel
+docker network inspect --format 'driver={{.Driver}} members={{len .Containers}}' infra_net
+```
+
+- HTTPS için `AUTH_COOKIE_SECURE=true` olmalı. Origin tanımlıysa tarayıcıdaki
+  adresle eşleştiğini yerinde doğrula. Nginx'te HTTPS yönlendirmesini ve HSTS durumunu kaydet.
+- `published_8000=no` tek başına yeterli değildir. Sentinel'in bağlı olduğu
+  [Docker ağlarında](https://docs.docker.com/engine/network/drivers/bridge/) hangi
+  servislerin doğrudan erişebildiğini yerinde kontrol et. Üye sayısı güveni kanıtlamaz.
+- Sentinel'e giden etkin [Nginx kurallarında](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header)
+  `Host`, `X-Forwarded-Host` ve `X-Forwarded-Proto` değerlerinin nasıl yazıldığını
+  kontrol et. Son `X-Forwarded-For` öğesi gerçek istemciyi göstermeli. Önünde CDN
+  varsa [gerçek IP ayarındaki güvenilir kaynakları](https://nginx.org/en/docs/http/ngx_http_realip_module.html#set_real_ip_from)
+  ayrıca doğrula. Bu koşullar belirsizken başlık güvenini açma.
+
 ## Telegram
 
 `TELEGRAM_ENABLED=false` olduğunda Telegram'a ait diğer ayarlar doğrulanmaz;

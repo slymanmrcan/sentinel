@@ -154,6 +154,26 @@ erişimi, CDN dahil başlıkların her geçişte nasıl yazıldığını ve HTTP
 başlıklar kararı değiştirmemeli. Secure çerez, origin ve CSRF kontrolleri
 geçmeli. Yapılandırma yeterliyse kodu değiştirme.
 
+**İzole doğrulama · 12 Aralık 2026 · `4e3df01`.** Linux arm64 üzerinde geçici
+DuckDB, test sertifikası ve Nginx 1.28 ile iki farklı istemci IP'si kullanıldı.
+Nginx TLS'i sonlandırdı, `Host` ve `X-Forwarded-Host` için `$host`, protokol
+için `$scheme`, XFF için `$proxy_add_x_forwarded_for` gönderdi. Geçici testte
+ilk istemciye karşılık gelen IP kilidi doğrudan veritabanına yazıldı.
+
+| `TRUST_PROXY_HEADERS` | Kilit anahtarı | İlk istemci | İkinci istemci |
+|---|---|---|---|
+| `false` | Nginx IP'si | 429 | 429 |
+| `true` | İlk istemcinin IP'si | 429 | 200 |
+
+Her iki durumda da çerezde `Secure`, `HttpOnly` ve `SameSite=Strict` doğrulandı.
+İstemcinin eklediği başlıklar sonucu değiştirmedi. Farklı origin ile giriş ve
+çıkış, ayrıca CSRF belirteci olmadan çıkış 403 döndü. Geçerli çıkış 200 döndü.
+Depodaki Go testleri de geçti.
+
+**Engel.** Canlı Nginx kuralları ve ağ erişimi depodan doğrulanamadı.
+[Salt okunur kontroller](configuration.md#s04-salt-okunur-kontrol) bekleniyor.
+Uygulama ve dağıtım ayarları değiştirilmedi.
+
 **Opus taraması.** [Proxy güven modeli ve açık ortam soruları](#opus-s04-proxy-güven-modeli).
 
 ### S14 Bağımsız erişilebilirlik takibi
