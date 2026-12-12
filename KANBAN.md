@@ -16,7 +16,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 |---:|---|---|---|---|---|---|
 | **1. aşama** | **Güvenlik ve mevcut durum** | | | | | |
 | 1 | [S02 · Go sürümü, bağımlılıklar ve güvenlik taraması](docs/assessment.md#s02-go-sürümü-ve-güvenlik-taraması) | P0 | Güvenlik | Tamamlandı | Hazırlık tamamlandı | `9198fbe` · Go 1.27.5 · 3 ortamda 0 bulgu · Linux arm64 ve amd64 DuckDB testleri geçti |
-| 2 | [S09 · Linux sunucusu referans ölçümleri](docs/assessment.md#s09-linux-ve-container-karşılaştırması) | P1 | Ölçüm | Doğrulama | Eşzamanlı host, Docker ve panel örnekleri | İlk panel karşılaştırması yapıldı. Ölçüm saatleri farklı. |
+| 2 | [S09 · Linux sunucusu referans ölçümleri](docs/assessment.md#s09-linux-ve-container-karşılaştırması) | P1 | Ölçüm | Doğrulama | Eşzamanlı host, Docker ve panel örnekleri | Çalışan container adları ve bellek limitleri eşleşti. Ölçüm saatleri farklı. |
 | 3 | [S04 · Reverse proxy, istemci IP ve giriş güvenliği](docs/assessment.md#s04-proxy-ve-giriş-kilidi) | P1 | Yapılandırma | Sırada | Gerçek proxy zinciri | — |
 | 4 | [S14 · Bağımsız erişilebilirlik takibi](docs/assessment.md#s14-bağımsız-erişilebilirlik-takibi) | P1 | İşletim | Karar bekliyor | Mevcut izleyici ve bildirim kanalı | — |
 | 5 | [S01 · Docker socket ve host yetkileri](docs/assessment.md#s01-docker-ve-host-yetkileri) | P0 | Güvenlik | Karar bekliyor | S09 ilk kayıt ve yetki tasarımı | — |

@@ -105,11 +105,14 @@ arayüzden yüksek. Sayaçlar tek başına aynı paketin kaç kez sayıldığın
 **Panel karşılaştırması.** Etkin toplama aralığı panelden okundu. Çalışan
 container sayısı, toplam RAM, swap ve disk dolulukları önceki çıktıyla
 yuvarlama payı içinde uyumlu. Panel daha geç örneklendiği için CPU ve hız
-farklarından ölçüm hatası sonucu çıkarılamaz. Görünen listede Sentinel yok.
+farklarından ölçüm hatası sonucu çıkarılamaz. Genişletilmiş paneldeki tüm
+çalışan container'lar önceki Docker listesiyle ad ve bellek limiti açısından
+eşleşti. Sentinel satırında PIDS aynı ve sağlık durumu olumlu. Tam listenin
+zamanı görünmediğinden ayrı bir toplama aralığı doğrulanamadı.
 
 **Eksik karşılaştırma.** Operatör [aynı zaman aralığında](linux-validation.md)
 host ve panel değerlerini, iki farklı container örneğini ve Docker
-karşılıklarını kaydetmeli. Çalışan imaj, sağlık durumu ve eksik alan listesi
+karşılıklarını kaydetmeli. Çalışan imaj, eşzamanlı Docker sağlığı ve eksik alanlar
 henüz doğrulanmadı. Tek başına `free` çıktısı gopsutil hesabı için yetersiz.
 
 **İlk kayıt için kabul.** [Kontrol listesini](linux-validation.md) S01 öncesinde
