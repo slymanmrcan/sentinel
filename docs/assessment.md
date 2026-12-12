@@ -3,7 +3,7 @@
 **12 Aralık 2026 · Kaynak sürümü `58bb7c8`** · [Görev panosu](../KANBAN.md) · [Geliştirme rehberi](development.md)
 
 İlk inceleme depo kodunu, testleri ve örnek dağıtımı kapsar. S09 için operatör
-ölçümleri eklendi. Çalışan imaj, proxy zinciri ve harici izleme doğrulanmadı. İş sırası,
+ölçümleri eklendi. İmajın kaynak commit'i, proxy zinciri ve harici izleme doğrulanmadı. İş sırası,
 öncelik ve durum için [panoyu](../KANBAN.md) kullan.
 
 **Kod** kaynakta izlenen davranışı, **yerel deney** örnek girdilerle tekrarlanan
@@ -110,10 +110,19 @@ farklarından ölçüm hatası sonucu çıkarılamaz. Genişletilmiş paneldeki 
 eşleşti. Sentinel satırında PIDS aynı ve sağlık durumu olumlu. Tam listenin
 zamanı görünmediğinden ayrı bir toplama aralığı doğrulanamadı.
 
-**Eksik karşılaştırma.** Operatör [aynı zaman aralığında](linux-validation.md)
-host ve panel değerlerini, iki farklı container örneğini ve Docker
-karşılıklarını kaydetmeli. Çalışan imaj, eşzamanlı Docker sağlığı ve eksik alanlar
-henüz doğrulanmadı. Tek başına `free` çıktısı gopsutil hesabı için yetersiz.
+**Dağıtım sonrası · 12 Aralık 2026.** Operatör çalışan imaj kimliğini ve
+Docker sağlığını kaydetti. Sunucu deposu `4598e59` üzerindeydi. İki ardışık
+aralıkta CPU, bir dakikalık yük, disk ve ağ hızları [bir saatlik geçmişle](../internal/store/telemetry.go#L38)
+karşılaştırıldı. Disk yazmaları ana disklerin toplamıyla, ağ hızları donanım
+kartıyla uyumlu. Geçmiş zamanı on saniyelik dilimin başlangıcını gösterdiği
+için örnekleme anları arasındaki fark kesin olarak bilinmiyor. RAM ve swap
+hesapları, kök ve ek disk dolulukları kontrol edildi. RAM için `free` ve
+gopsutil sonuçları kendi hesaplama yöntemleriyle yeniden üretildi.
+
+**Eksik karşılaştırma.** [Kontrol listesine](linux-validation.md) göre iki
+ayrı `collected_at` için Sentinel satırını Docker sağlığı, istatistikleri ve
+cgroup verileriyle karşılaştır. Canlı host örneğindeki eksik alanları ve
+geçmişte bulunmayan 5 ve 15 dakikalık yükleri ayrıca kontrol et.
 
 **İlk kayıt için kabul.** [Kontrol listesini](linux-validation.md) S01 öncesinde
 mevcut kurulumda uygula. CPU, RAM, swap, yük
@@ -222,6 +231,10 @@ kesinti, cihaz değişimi, sıfırlanma, toparlanma ve gerçek sıfırı kapsar.
 geçersiz hızın sıfır görünmediğini doğruladı. [API etkisi](reference.md#ölçümler-ve-geçmiş)
 mevcut işaret listesiyle sınırlı. Geçmiş kayıtlar yeniden hesaplanmadı.
 
+**S09 üretim gözlemi.** Başlangıç diliminde geçmiş yanıtı ağ ve disk
+hızlarını eksik işaretledi. Sonraki dilimde hızlar geçerliydi. Host disk
+okuma sayaçlarının değişmediği iki aralıkta geçmiş geçerli sıfır gösterdi.
+
 **Kabul.** S06 ve S08 öncesinde ağ ve disk geçerliliğini bağımsız sına.
 İlk okuma, tek kaynak hatası, eksik arayüz, sayaç sıfırlanması, normale dönüş
 ve gerçek sıfır hız için regresyon testleri ekle. İki karşılaştırılabilir
@@ -239,7 +252,8 @@ eklenmez. Disk doluluk hesabı değişmez.
 bölümleri çıkarmak iki aralıktaki yazma toplamını yarıya indiriyor.
 [Linux testi](../internal/monitor/devices_linux_test.go) iki bağımsız diskle
 aynı sayaçları içeren bölümleri ve sanal katmanları ayırır. Eksik sysfs
-durumunda filtresiz toplam kullanılmaz. Üretim karşılaştırması S09'da açık.
+durumunda filtresiz toplam kullanılmaz. Dağıtım sonrası iki S09 aralığında
+yazma hızları ana disk toplamına yakındı. İki aralıkta da okuma sıfırdı.
 
 ### S08 Ağ kapsamı ve düşük hızlar
 
@@ -254,7 +268,8 @@ değerlerde `undefined/s` yerine kesirli değer veya `<0.01 B/s` gösterir.
 seçimi ve elle seçim sınandı. [Panel testleri](../tests/dashboard.test.cjs)
 sıfır, düşük hız ve birim geçişlerini kapsıyor. S09'daki iki aralığın ve
 tam dakikanın sayaç farkları yerelde yeniden işlendi. Ana kart ve iki disk
-için hesaplanan hızlar referansla eşleşti. Sunucuda yeni sürüm çalıştırılmadı.
+için hesaplanan hızlar referansla eşleşti. Dağıtım sonrası iki S09 aralığında
+geçmişteki RX ve TX hızları otomatik seçilen donanım kartıyla uyumluydu.
 
 ## Alarm güvenilirliği
 

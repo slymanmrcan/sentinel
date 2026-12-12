@@ -4,7 +4,7 @@
 
 **Aşama 0 · Hazırlık — Tamamlandı.** Yol haritası, kaynak incelemesi ve çalışma
 süreci belgelendi. [Yerel doğrulama kaydı](docs/assessment.md#doğrulama-kaydı)
-üretim ortamını kapsamıyor. **Aşama 1 · S02 tamamlandı. S09 için eşzamanlı ölçüm bekleniyor.**
+üretim ortamını kapsamıyor. **Aşama 1 · S02 tamamlandı. S09 için container karşılaştırması bekleniyor.**
 
 ## Uygulama sırası
 
@@ -16,7 +16,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 |---:|---|---|---|---|---|---|
 | **1. aşama** | **Güvenlik ve mevcut durum** | | | | | |
 | 1 | [S02 · Go sürümü, bağımlılıklar ve güvenlik taraması](docs/assessment.md#s02-go-sürümü-ve-güvenlik-taraması) | P0 | Güvenlik | Tamamlandı | Hazırlık tamamlandı | `9198fbe` · Go 1.27.5 · 3 ortamda 0 bulgu · Linux arm64 ve amd64 DuckDB testleri geçti |
-| 2 | [S09 · Linux sunucusu referans ölçümleri](docs/assessment.md#s09-linux-ve-container-karşılaştırması) | P1 | Ölçüm | Doğrulama | Eşzamanlı host, Docker ve panel örnekleri | Çalışan container adları ve bellek limitleri eşleşti. Ölçüm saatleri farklı. |
+| 2 | [S09 · Linux sunucusu referans ölçümleri](docs/assessment.md#s09-linux-ve-container-karşılaştırması) | P1 | Ölçüm | Doğrulama | İki ayrı container örneği, Docker ve canlı host alanları | Dağıtım sonrası iki aralıkta CPU, disk ve ağ geçmişi host sayaçlarıyla uyumlu. |
 | 3 | [S04 · Reverse proxy, istemci IP ve giriş güvenliği](docs/assessment.md#s04-proxy-ve-giriş-kilidi) | P1 | Yapılandırma | Sırada | Gerçek proxy zinciri | — |
 | 4 | [S14 · Bağımsız erişilebilirlik takibi](docs/assessment.md#s14-bağımsız-erişilebilirlik-takibi) | P1 | İşletim | Karar bekliyor | Mevcut izleyici ve bildirim kanalı | — |
 | 5 | [S01 · Docker socket ve host yetkileri](docs/assessment.md#s01-docker-ve-host-yetkileri) | P0 | Güvenlik | Karar bekliyor | S09 ilk kayıt ve yetki tasarımı | — |
@@ -25,7 +25,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 | 7 | [S05 · Canlı grafik örnekleri ve zaman penceresi](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) | P1 | Panel | Sırada | Dört zaman aralığı | — |
 | 8 | [S07 · Sayaç kesintileri ve sahte hız sıçramaları](docs/assessment.md#s07-sayaç-kesintisi-ve-hız-hesabı) | P1 | Ölçüm | Tamamlandı | Hız ve toplam geçerliliği | `ffea1d0` · İlk okuma, kesinti, toparlanma, geçmiş ve panel testleri geçti |
 | 9 | [S06 · Disk I/O çift sayımı](docs/assessment.md#s06-disk-trafiğinde-çift-sayım) | P1 | Ölçüm | Tamamlandı | S07 ve ana diskler | `856d8f2` · Linux arm64 testinde iki disk birer kez sayıldı |
-| 10 | [S08 · Ağ arayüzleri ve düşük hızlar](docs/assessment.md#s08-ağ-kapsamı-ve-düşük-hızlar) | P1 | Ölçüm ve panel | Tamamlandı | S07 ve donanım kartları | Linux otomatik ve elle seçim, düşük hız ve S09 sayaç testleri geçti |
+| 10 | [S08 · Ağ arayüzleri ve düşük hızlar](docs/assessment.md#s08-ağ-kapsamı-ve-düşük-hızlar) | P1 | Ölçüm ve panel | Tamamlandı | S07 ve donanım kartları | `4598e59` · Linux otomatik ve elle seçim, düşük hız ve S09 sayaç testleri geçti |
 | **3. aşama** | **Alarm güvenilirliği** | | | | | |
 | 11 | [S11 · Ek disk alarmlarının bağımsızlığı](docs/assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı) | P1 | Alarm | Sırada | Kök ve ek disk senaryoları | — |
 | 12 | [S10 · SSH journal ve systemd uyumu](docs/assessment.md#s10-ssh-journal-takibi) | P1 | Uyumluluk | Sırada | S09 sonrası koşullu öncelik | — |
