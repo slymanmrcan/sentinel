@@ -213,7 +213,7 @@ yenileme ve eksik değer davranışını ayrı doğrula.
 
 ### S07 Sayaç kesintisi ve hız hesabı
 
-**Çözüm.** [Hız hesabı](../internal/monitor/collector.go#L356) her arayüz ve
+**Çözüm.** [Hız hesabı](../internal/monitor/collector.go#L351) her arayüz ve
 disk için ardışık sayaçları ayrı karşılaştırır. Böylece bir cihazdaki artış
 diğerinin sıfırlanmasını gizlemez. Eksik kaynak diğer kaynağın hızını bozmaz.
 [Toplayıcı testleri](../internal/monitor/collector_test.go) ilk okuma,
@@ -230,19 +230,20 @@ ve API etkisini kontrol et. Sözleşme değişikliği gerekirse önce karar al.
 
 ### S06 Disk trafiğinde çift sayım
 
-**Kod ve ortam.** [Toplayıcı](../internal/monitor/collector.go#L341) filtre
-vermeden [gopsutil disk sayaçlarını](https://github.com/shirou/gopsutil/blob/v3.24.5/disk/disk_linux.go#L372)
-toplar. [Disk ve bölüm sayaçları](https://www.kernel.org/doc/html/latest/admin-guide/iostats.html)
-aynı aktarımı içerebilir. Gerçek sapma aygıt ağacına bağlıdır. Disk doluluk
-yüzdesi ayrı hesaplanır.
+**Karar.** Linux'ta hostun gördüğü her ana diski bir kez say.
+[Disk seçimi](../internal/monitor/devices.go) sysfs üzerinden aygıta bağlı
+ana diskleri bulur. Bölüm, LVM, yazılımsal RAID ve loop katmanları toplama
+eklenmez. Disk doluluk hesabı değişmez.
 
-**Karar ve kabul.** Fiziksel disk, bölüm, sanal aygıt ve LVM ilişkisini çıkar.
-Ölçülecek katmanı kullanıcıyla belirle. Aynı aktarımı temsil eden sayaçlar tek
-kez sayılmalı, iki bağımsız diskin trafiği korunmalı. S09 ile karşılaştır.
+**Doğrulama.** [S09](#s09-linux-ve-container-karşılaştırması) örneğinde
+bölümleri çıkarmak iki aralıktaki yazma toplamını yarıya indiriyor.
+[Linux testi](../internal/monitor/devices_linux_test.go) iki bağımsız diskle
+aynı sayaçları içeren bölümleri ve sanal katmanları ayırır. Eksik sysfs
+durumunda filtresiz toplam kullanılmaz. Üretim karşılaştırması S09'da açık.
 
 ### S08 Ağ kapsamı ve düşük hızlar
 
-**Kod ve yerel deney.** [Arayüz listesi](../internal/monitor/collector.go#L391)
+**Kod ve yerel deney.** [Arayüz listesi](../internal/monitor/collector.go#L386)
 boşsa tüm sayaçlar toplanır. Docker bridge, veth ve loopback aynı trafiği
 birden çok kez yansıtabilir. [formatRate](../web/app.js#L1288) ağ ve disk için
 ortaktır. `0.5` girdisi negatif birim indeksi nedeniyle `512 undefined/s` üretti.
@@ -285,7 +286,7 @@ sayılmalı. Dakikalık tarama, iki dakikalık pencere, 201 kayıt, en çok 200 
 ### S13 Veritabanı kesintisi ve bildirimler
 
 **Kod.** [Alarm değerlendirmesi](../internal/monitor/collector.go#L217) ölçüm
-yazımından önce yapılır. [Kural okuması](../internal/monitor/collector.go#L477)
+yazımından önce yapılır. [Kural okuması](../internal/monitor/collector.go#L472)
 başarısızsa gözlemci çağrılmaz. [Bildirim koordinatörü](../internal/notify/engine.go#L358)
 kuyruğu ve gönderim denemesini aynı DuckDB'ye kaydetmeden yeni isteği başlatmaz.
 [Ölçüm yazma testi](../internal/monitor/collector_test.go) diğer tabloları

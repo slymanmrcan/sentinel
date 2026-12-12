@@ -338,12 +338,7 @@ func (c *Collector) sampleThroughput(metric *store.Metric) {
 	if counters, err := c.networkCounters(); err == nil {
 		current.network = selectedNetworkCounters(counters, c.cfg.NetworkInterfaces)
 	}
-	if counters, err := disk.IOCounters(); err == nil {
-		current.disks = make(byteCounters, len(counters))
-		for name, counter := range counters {
-			current.disks[name] = [2]uint64{counter.ReadBytes, counter.WriteBytes}
-		}
-	}
+	current.disks = c.diskCounters()
 
 	c.throughputMu.Lock()
 	current.at = time.Now()

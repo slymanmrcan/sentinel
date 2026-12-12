@@ -129,6 +129,11 @@ ilgili hız için iki karşılaştırılabilir örnek beklenir. Bu sırada sayı
 alanlardaki sıfırları ölçüm olarak kullanma. Geçmiş yalnız hızları sakladığı
 için ağ hızı olmayan dilimler eskisi gibi `network` ile işaretlenir.
 
+Linux'ta disk I/O hostun `/sys/block` altında `device` bağlantısı olan ana
+disklerinden alınır. Disk bölümleri ve yazılımsal katmanlar ayrıca toplanmaz.
+Uygun disk bulunamazsa hız boş kalır. Bağlama noktalarının kapasitesi ayrı
+ölçülür. Önceki sürümün kaydettiği hızlar değişmez.
+
 Ağ kartı alış ve gönderim hızlarıyla arayüzlerin birikimli bayt sayaçlarını
 gösterir. Sayaçlar arayüz yeniden oluşturulduğunda sıfırlanabilir. Varsayılan
 toplama bridge, veth ve loopback dahil olabilir. Kapsamı `NETWORK_INTERFACES`
