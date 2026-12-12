@@ -102,11 +102,15 @@ Toplamları [S06](#s06-disk-trafiğinde-çift-sayım) için çift sayımı göst
 [S08](#s08-ağ-kapsamı-ve-düşük-hızlar) için tüm arayüzlerin toplamı ana
 arayüzden yüksek. Sayaçlar tek başına aynı paketin kaç kez sayıldığını göstermez.
 
-**Eksik karşılaştırma.** [Aynı zaman aralığında](linux-validation.md)
-panel ve host değerleri, iki geçerli container örneği, etkin toplama aralığı,
-çalışan imaj ve sağlık durumu hâlâ gerekli. Tek Docker okumasından CPU
-sapması, `free` çıktısından tek başına gopsutil bellek değeri çıkarılamaz.
-Tekrar ölçümü operatör yapar. Eski ve yeni aralıkları eşleştirme.
+**Panel karşılaştırması.** Etkin toplama aralığı panelden okundu. Çalışan
+container sayısı, toplam RAM, swap ve disk dolulukları önceki çıktıyla
+yuvarlama payı içinde uyumlu. Panel daha geç örneklendiği için CPU ve hız
+farklarından ölçüm hatası sonucu çıkarılamaz. Görünen listede Sentinel yok.
+
+**Eksik karşılaştırma.** Operatör [aynı zaman aralığında](linux-validation.md)
+host ve panel değerlerini, iki farklı container örneğini ve Docker
+karşılıklarını kaydetmeli. Çalışan imaj, sağlık durumu ve eksik alan listesi
+henüz doğrulanmadı. Tek başına `free` çıktısı gopsutil hesabı için yetersiz.
 
 **İlk kayıt için kabul.** [Kontrol listesini](linux-validation.md) S01 öncesinde
 mevcut kurulumda uygula. CPU, RAM, swap, yük
