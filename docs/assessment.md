@@ -154,6 +154,8 @@ erişimi, CDN dahil başlıkların her geçişte nasıl yazıldığını ve HTTP
 başlıklar kararı değiştirmemeli. Secure çerez, origin ve CSRF kontrolleri
 geçmeli. Yapılandırma yeterliyse kodu değiştirme.
 
+**Opus taraması.** [Proxy güven modeli ve açık ortam soruları](#opus-s04-proxy-güven-modeli).
+
 ### S14 Bağımsız erişilebilirlik takibi
 
 **Ortam.** [İmajın sağlık kontrolü](../cmd/api/main.go#L54) aynı container'da
@@ -189,6 +191,8 @@ kısıtlı proxy seçilirse o modda sınırsız erişim kalmamalı. Mevcut ölç
 servisleri, journal erişimini, veri yazmayı ve yeniden başlatmayı doğrula.
 S09 karşılaştırmasındaki kayıpları açıklamadan görevi kapatma.
 
+**Opus taraması.** [Yetki envanteri ve en az yetkili öneri](#opus-s01-yetki-envanteri).
+
 ### S03 Parola değişimi ve oturum iptali
 
 **Kod.** [Açılış eşitlemesi ve parola değişimi](../internal/auth/auth.go)
@@ -204,6 +208,8 @@ API hata davranışını değiştirmeden önce kullanıcıyla kararlaştır. Ge�
 iki parola yolunu, profil değişikliğini, ikinci yazmanın hatasını, yeniden açılışı,
 eşzamanlı giriş ve çıkış hatasını sına. Yarım güncelleme kalmamalı. Eski parola
 ile yarışan bir giriş değişimden sonra geçerli oturum bırakmamalı.
+
+**Opus taraması.** [Yarış durumu, atomiklik ve çıkış](#opus-s03-oturum-bulguları).
 
 ## Ölçüm doğruluğu
 
@@ -363,6 +369,175 @@ kaldırılan `cpuTimes.Total()` çağrılıyor.
 **Kabul.** İlgili testleri ve ölçüm davranışını koruyarak bulguları gider.
 Go hedefiyle uyumlu `golangci-lint run ./...` ve `make check` geçmeli.
 
+## Opus taraması
+
+**12 Aralık 2026 · Claude Opus 5.5 · Kaynak `241b32d` · Statik inceleme.**
+S01, S03 ve S04 için kod, Compose ve belgeler bağımsız olarak incelendi.
+Önceki kart metinleri doğru kabul edilmedi. Kod değiştirilmedi. Test, container
+veya üretim erişimi kullanılmadı. Bu bölüm karar önerisidir. Kart durumları
+değişmedi.
+
+**Kod** kaynaktan doğrudan çıkan davranışı gösterir. **Olası** Linux veya Docker
+davranışına dayanır ve izole Linux'ta doğrulanmalıdır. **Ortam** üretim
+yapılandırması görülmeden kesinleşmez.
+
+### Opus S01 yetki envanteri
+
+| Erişim | Kullanan kod | Gereklilik |
+|---|---|---|
+| [`/proc:/host/proc:ro`](../docker-compose.yml#L73) | [Host ağ sayaçları](../internal/monitor/host_network.go#L24), [mount listesi](../internal/monitor/filesystems_linux.go#L21), [portlar](../internal/monitor/host_network.go#L61). gopsutil `HOST_PROC` ile CPU, RAM, süreç ve yükü de buradan okur. | Gerekli |
+| [`/sys:/host/sys:ro`](../docker-compose.yml#L74) | [Donanım kartı ve disk seçimi](../internal/monitor/devices.go#L18), [sıcaklık](../internal/monitor/system.go#L106) | Gerekli. Container'ın kendi `/sys` dizini kendi ağını gösterir. |
+| [`/:/host/root:ro`](../docker-compose.yml#L75) | [Kök disk](../internal/monitor/collector.go#L262), [ek diskler](../internal/monitor/filesystems.go#L28), [os-release ve yeniden başlatma işareti](../internal/monitor/system.go#L86), [SSH](../internal/monitor/ssh.go#L44) ve [servis](../internal/monitor/systemd.go#L238) journal'ı, [D-Bus yolu](../internal/monitor/systemd.go#L94) | Gerekli. Disk dolulukları bu olmadan ölçülemez. |
+| [`pid: "host"`](../docker-compose.yml#L5) | Kodda doğrudan kullanılmıyor. Süreç ve sayaç okumaları `/host/proc` üzerinden yapılıyor. | Büyük olasılıkla gereksiz. S09 ile doğrula. |
+| [`docker.sock`](../docker-compose.yml#L77) ve [`DOCKER_GID`](../docker-compose.yml#L89) | Yalnız [container listesi](../internal/monitor/containers.go#L134) ve [istatistik](../internal/monitor/containers.go#L164) için iki GET | Container paneli için gerekli. Tam API gerekmez. |
+| [`/run/systemd:ro`](../docker-compose.yml#L80) | `systemctl`, systemd'nin çalıştığını `/run/systemd/system` ile denetler | Muhtemelen gerekli |
+| [`/run/dbus/system_bus_socket`](../docker-compose.yml#L81) | [Kod](../internal/monitor/systemd.go#L93) önce host kökündeki veri yolunu seçer | Bugün fiilen kullanılmıyor. Zararsız. |
+
+**Sınıf.** Tek başına sömürülebilir bir açık değil. Önce Sentinel'de kod
+çalıştırma gerekir. Mevcut korumalar gerçek: `cap_drop: ALL`,
+`no-new-privileges`, salt okunur kök, yayınlanmayan port, girişten önce yalnız
+login, statik dosyalar ve sağlık kontrolü. Sorun etki alanında. Uygulamanın her
+ihtiyacı salt okunur, verilen yetki host root'a eşdeğer.
+
+**Root'a giden yollar.** Kod çalıştırma durumunda üç ayrı yol var:
+
+1. **Kod.** Doğrudan `docker.sock`. `:ro` Docker API'yi kısıtlamaz.
+2. **Olası.** `/host/root/run/docker.sock`. Docker bind mount'u alt mount'ları
+   da bağlar. Salt okunur mount socket bağlantısını engellemez. Socket
+   `root:docker 0660`. Süreç uid 0 olarak sahip izniyle bağlanır.
+3. **Olası.** D-Bus ve `/run/systemd/private`. Yetenekleri düşürülmüş uid 0 da
+   systemd ve polkit tarafından root sayılabilir. Bu durumda `StartUnit` veya
+   `systemd-run` ile host'ta komut çalıştırılabilir.
+
+**Ek kod ve olası etkiler.** [İmaj](../Dockerfile) kullanıcı belirtmez. Dosya
+sahibi root olduğundan uid 0, DAC_OVERRIDE olmadan da `/etc/shadow`, SSH host
+anahtarları ve `/var/lib/docker/volumes` altındaki root verilerini okuyabilir.
+`pid: host`, host süreçlerine sinyal göndermeyi mümkün kılar. AppArmor'ın
+docker-default profili bunu büyük olasılıkla engeller. Bu ortama bağlıdır.
+
+**Nginx'in etkisi.** Doğrudan portu ve TLS'i yönetir, olasılığı azaltır. Kod
+çalıştırma sonrasındaki etkiyi değiştirmez. infra_net üzerindeki her container
+`sentinel:8000` adresine Nginx'i atlayarak ulaşabilir.
+
+**Socket proxy.** Tek başına yetersiz. Süreç root kaldıkça 2. ve 3. yol açık
+kalır. Yol önekine göre filtreleyen genel proxy'ler, ör. `CONTAINERS=1`,
+`GET /containers/{id}/json` ile diğer container'ların ortam değişkenlerini,
+`export` ve `archive` ile dosya sistemlerini de açar. Proxy yalnız iki yola izin
+vermeli. [Yapılandırma](../internal/config/config.go#L205) ve
+[istemci](../internal/monitor/containers.go#L114) bunu Go değişikliği olmadan
+destekler. Proxy public Nginx değil, yalnız Sentinel ile paylaşılan `internal`
+ağdaki ayrı bir container olmalı.
+
+**Non-root.** Süreç docker grubunda değilse host kökü üzerinden socket erişimi
+kapanır. Mount'ları daraltmak gerekmez. Beklenen etkiler:
+
+- `/proc`, `/sys`, os-release ve disk doluluk sorguları herkese açık dosyalar.
+- `systemctl show` yetkisiz kullanıcıya açık.
+- Journal için host'taki `systemd-journal` GID'i `group_add` ile eklenmeli.
+- `./data` sahipliği değişmeli.
+- [Port ve süreç eşlemesi](../internal/monitor/host_network.go#L98), tam
+  yetenekli root süreçleri için `cap_drop: ALL` nedeniyle bugün de büyük
+  olasılıkla "Unknown". Üretim panelinde kontrol et.
+- Üst dizini 0700 olan bir mount noktasının doluluğu okunamayabilir.
+
+**En az yetkili öneri.** `pid: host` kaldırılır. Sentinel non-root çalışır.
+Socket mount'u ve `DOCKER_GID` kaldırılır. Docker API'ye iki yollu proxy ile
+ulaşılır. `/proc`, `/sys` ve `/` mount'ları kalır. İki adım birlikte
+yapılmalı. Yalnız proxy veya yalnız non-root kod çalıştırma sonucunu değiştirmez.
+Container paneli kullanılmıyorsa proxy yerine özelliği kapatıp socket'i kaldırmak
+daha basittir.
+
+**Maliyet.** En fazla 64 container için 30 saniyede bir yaklaşık 1 ms ek
+gecikme ve proxy için 5–15 MB RAM. Bakımda güncel tutulacak bir container daha.
+İşletimde tek seferlik `chown`, GID ayarı ve S09 tekrarı.
+
+### Opus S03 oturum bulguları
+
+**Kod · yarış durumu.** [Giriş](../internal/auth/auth.go#L143) kullanıcıyı
+okuma, bcrypt ve [oturum oluşturma](../internal/auth/auth.go#L202) adımlarını
+`loginMu` altında yapar. [Parola değişimi](../internal/auth/auth.go#L232) bu
+kilidi almaz. Giriş eski hash'i okur, değişim parolayı yazıp oturumları siler,
+ardından giriş oturum oluşturur. Bu oturum TTL dolana kadar kalır.
+[Oturum sorgusu](../internal/store/auth.go#L77) parola sürümünü denetlemez.
+Eski parolayı bilen ve üç saniyede bir giriş yapan biri için olasılık
+değişim başına yaklaşık %2–3. Parola sızıntısından şüphelenilen anda önemlidir.
+
+**Kod · atomiklik.** [Parola yazımı ve oturum silme](../internal/auth/auth.go#L247)
+iki ayrı ifadedir. İkinci yazma başarısızsa parola değişmiş olsa da
+[API 500 döner](../internal/httpapi/server.go#L239). [Açılış eşitlemesinde](../internal/auth/auth.go#L125)
+süreç kapanır. Sonraki açılışta parola eşleştiği için iptal tekrar denenmez.
+
+**Öneri.** Tek bir store metodu iki ifadeyi `BeginTx` içinde çalıştırmalı ve
+iki parola yolu bunu kullanmalı. [Tek bağlantı sınırı](../internal/store/store.go#L128)
+nedeniyle transaction içinde `s.db` kilitlenme yaratır. Tüm ifadeler `tx`
+üzerinden yazılmalı. Yarış için `ChangePassword`, yazma ve silme sırasında
+`loginMu.Lock()` almalı. Bcrypt işlemleri kilidin dışında kalmalı. Bu sırada
+gelen girişler bir saniyelik 429 alır. Oturum tablosuna parola sürümü eklemek
+gereksiz karmaşıklık.
+
+**Kod · çıkış.** [Çıkış](../internal/httpapi/server.go#L206) silme hatasında
+çerezi temizleyip 200 döner. Kalan oturum yalnız token önceden çalındıysa
+kullanılabilir ve TTL ile biter. Hata durumunda çerezi korumak önerilmez. Asıl
+iptal aracı parola değişimidir. İsteğe bağlı olarak silme işlemi
+[giriş hatası kaydındaki](../internal/auth/auth.go#L183) gibi
+`context.WithoutCancel` kullanabilir.
+
+**Eşzamanlılık.** `TryLock` ve [genel bütçe](../internal/auth/login_budget.go)
+doğru tasarlanmış ve testli. İki eşzamanlı parola değişiminde son yazan kazanır.
+Tek admin için önemsiz. Parola değişimi ve çıkış için test yok.
+
+### Opus S04 proxy güven modeli
+
+| Konu | Değerlendirme |
+|---|---|
+| `TRUST_PROXY_HEADERS=false` | **Kod.** Nginx arkasında tüm istemciler [Nginx IP'sini](../internal/auth/auth.go#L338) paylaşır. İnternetten beş hatalı deneme admini 15 dakika kilitler ve tekrarlanabilir. Üretim değeri bilinmiyor. |
+| `true` ve son XFF öğesi | **Kod.** Tek Nginx geçişi ve `$proxy_add_x_forwarded_for` için [doğru](../internal/auth/auth.go#L332). [Testli](../internal/httpapi/login_test.go#L80). |
+| `true` ve kaynak denetimi | **Olası.** XFF bağlantı kaynağına bakılmadan kabul edilir. infra_net'teki ele geçirilmiş bir container IP kilidini atlatabilir veya başka bir IP'yi kilitleyebilir. Önce ağ envanteri çıkarılmalı. |
+| CDN | **Ortam.** Son XFF öğesi CDN uç sunucusu olur. Nginx'te `real_ip` gerekir. |
+| CSRF | **Kod.** Oturuma bağlı token, [sabit zamanlı karşılaştırma](../internal/auth/auth.go#L276), [SameSite=Strict](../internal/auth/auth.go#L260) ve Origin denetimi. Ek önlem gereksiz. |
+| `X-Forwarded-Host` ilk öğesi | **Kod.** Nginx ezmezse [origin denetimi](../internal/auth/auth.go#L309) yanıltılabilir. Tarayıcıda özel başlık CORS ön denetimi gerektirir, Sentinel buna yanıt vermez. CSRF token'ı da gerekir. Değişiklik gereksiz. |
+| Hız sınırı | **Kod.** IP başına 5 deneme ve 15 dakika kilit, genel 10 deneme ve 3 saniyede bir dolum. IPv6 kilidi tam adres başına tutulur. Genel bütçe tahmini günde yaklaşık 28.800 ile sınırlar. Bütçeyi tüketerek admin girişini engellemek teorik. Çözümü `limit_req` değil, VPN veya IP izin listesi. |
+| Çerez ve HSTS | **Ortam.** `AUTH_COOKIE_SECURE` varsayılanı `false`. [Uygulama](../internal/httpapi/server.go#L283) HSTS göndermez. Nginx'in işi. `__Host-` öneki gereksiz. |
+
+**Üretimde doğrulanacaklar.** `TRUST_PROXY_HEADERS`, `AUTH_COOKIE_SECURE` ve
+`AUTH_ALLOWED_ORIGINS` değerleri. Nginx'teki Host, XFF, X-Forwarded-Proto ve
+X-Forwarded-Host başlıkları. CDN ve HSTS. infra_net üyeleri. Panelin IP veya
+VPN ile kısıtlanması. AppArmor, Docker sürümü, kalıcı journal ve `SYSTEMD_UNITS`.
+
+### Opus karar tablosu
+
+| Bulgu | Gerçek risk | Mevcut korumalar | Zorunlu | Minimum değişiklik | Bozabileceği | Zorluk |
+|---|---|---|---|---|---|---|
+| S01 · Kod çalıştırma sonrası root'a üç yol | Orta. Düşük olasılık, tam host etkisi. P0 yerine P1. | `cap_drop`, `no-new-privileges`, salt okunur kök, port yok | Evet, non-root ve sıkı proxy birlikte | `user:`, journal GID, `chown data`, socket ve `DOCKER_GID` kaldırma, iki yollu proxy ve `CONTAINER_API_URL` | Sahiplik değişmezse DuckDB yazımı, izinsiz mount doluluğu, grup eksikse journal | Orta, S09 dahil yaklaşık 1 gün |
+| S01 · Root'a ait host dosyaları | Orta | Salt okunur mount | Non-root ile çözülür | Yukarıdaki | — | — |
+| S01 · `pid: host` | Düşük | AppArmor, ortama bağlı | Hayır, ucuz | Satırı kaldırmak | Süreç listesi ve sayısı. Beklenmiyor, S09 ile doğrula. | Kolay |
+| S01 · Genel socket proxy | Yanlış güven hissi | — | Önerilmez | Yalnız sıkı izin listesi | — | — |
+| S01 · Fazladan D-Bus mount'u | Çok düşük | — | Hayır | Bırak | — | — |
+| S03 · Parola değişimi ve giriş yarışı | Düşük-orta | Yalnız girişler arası kilit | Evet | Değişimde `loginMu.Lock()` | Değişim sırasında bir saniyelik 429 | Kolay |
+| S03 · Atomik olmayan iptal | Düşük | — | Evet | Transaction'lı store metodu | Yanlış uygulamada kilitlenme | Kolay |
+| S03 · Çıkış hatası | Düşük | Çerez temizliği, TTL | Hayır | İsteğe bağlı `WithoutCancel` | — | Çok kolay |
+| S04 · `false` iken ortak kilit | Orta, ortama bağlı | — | Değer yanlışsa evet | `TRUST_PROXY_HEADERS=true` | Nginx XFF yazmazsa yanlış IP | Kolay |
+| S04 · XFF kaynağı denetimsiz | Düşük, teorik | Genel bütçe | Şimdilik hayır | infra_net envanteri, gerekirse Nginx ile ayrı ağ | Ağ değişikliği | Kolay-orta |
+| S04 · `X-Forwarded-Host` | Çok düşük | CSRF, SameSite | Hayır | Bırak | — | — |
+| S04 · Secure çerez ve HSTS | Ortama bağlı | HttpOnly, Strict | Doğrulama gerekli | `.env` ve Nginx kontrolü | — | Kolay |
+| S04 · IPv6 ve bütçe tüketme | Düşük | Genel bütçe, bcrypt | Hayır | Gerekirse VPN veya IP izin listesi | — | — |
+
+### Opus önerisi
+
+**Yapılmalı.** Üretimde proxy ayarları ve başlıklar doğrulanmalı. Bu sıfır kodla
+dışarıdan admin kilitleme riskini kapatır. S03 kilit ve transaction düzeltmesi
+yaklaşık 30 satır ve iki testle yapılmalı. S01'de `pid: host` kaldırılmalı,
+non-root ve iki yollu proxy birlikte uygulanmalı, S09 tekrarlanmalı. Uygulamanın
+ihtiyacı salt okunur. Bugün tek bir hata sunucudaki tüm servisleri etkiler.
+
+**Kalmalı.** `/proc`, `/sys` ve `/` mount'ları. Çıkış davranışı, origin ve CSRF
+tasarımı. Uygulama içi HSTS ve `__Host-` öneki eklenmemeli. IPv6 gruplaması ve
+güvenilir proxy CIDR kodu, infra_net envanteri sorun gösterirse yeniden
+değerlendirilmeli.
+
+**Doğrulanmalı.** D-Bus yolu ve `/host/root/run/docker.sock` erişimi S01
+uygulamasından önce izole Linux'ta salt okunur komutlarla sınanmalı.
+
 ## Doğrulama kaydı
 
 - Aşama 0'da Go ve JavaScript kaynakları, testler ve dağıtım tanımları incelendi.
@@ -374,3 +549,6 @@ Go hedefiyle uyumlu `golangci-lint run ./...` ve `make check` geçmeli.
 - Aşama 0'da Go testleri, derleme, Compose çalıştırması, güvenlik taraması ve üretim
   kontrolleri yapılmadı. [Önceki Telegram sonuçları](telegram-validation.md)
   yalnız kendi tarih ve ortamları için geçerlidir.
+- 12 Aralık 2026'da `241b32d` üzerinde S01, S03 ve S04 için statik
+  [Opus taraması](#opus-taraması) yapıldı. Test, container ve üretim erişimi
+  kullanılmadı. **Olası** etiketli bulgular izole Linux doğrulaması bekliyor.
