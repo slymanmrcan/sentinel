@@ -24,20 +24,26 @@ uname -r
 grep '^PRETTY_NAME=' /etc/os-release
 docker info --format '{{.ServerVersion}} cgroup={{.CgroupVersion}}'
 docker inspect --format '{{.Image}}' sentinel
-docker compose ps sentinel
+docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}health-unknown{{end}}' sentinel
+docker exec sentinel sh -c '
+  printf "TELEGRAM_ENABLED=%s TELEGRAM_SSH_ENABLED=%s CONTAINER_METRICS_ENABLED=%s\n" \
+    "${TELEGRAM_ENABLED:-false}" "${TELEGRAM_SSH_ENABLED:-false}" "${CONTAINER_METRICS_ENABLED:-false}"
+'
 ```
+
+SSH takibi için hem [Telegram](../internal/config/telegram.go) hem de
+`TELEGRAM_SSH_ENABLED` açık olmalı. Paneldeki SSH durumunu ayrıca kaydet.
+Ayarın açık olması journal kayıtlarının okunabildiğini tek başına göstermez.
 
 ## Host ölçümleri
 
-En az iki toplama aralığı gözle. CPU için ikinci çıktıyı aynı zaman dilimindeki
-panel örneğiyle karşılaştır. Ayrı bir terminalde sayaçları zaman damgasıyla
-iki kez al. İki okuma arasındaki gerçek süreyi kullan.
+En az iki tam toplama aralığı gözle. İlk CPU çıktısını atla. Sonraki iki
+çıktıyı aynı zaman dilimindeki panel örnekleriyle karşılaştır. Ayrı bir
+terminalde aşağıdaki sayaç döngüsünü eşzamanlı başlat. Ardışık okumalar
+arasındaki gerçek süreyi kullan.
 
 ```sh
-top -b -n 2 -d 30 | grep -E 'Cpu|CPU'
-free -b
-grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SReclaimable|SwapTotal|SwapFree):' /proc/meminfo
-cat /proc/loadavg
+top -b -n 3 -d 30 | grep -E 'Cpu|CPU'
 df -B1 /
 if mountpoint -q /mnt/block; then df -B1 /mnt/block; fi
 lsblk -o NAME,TYPE,PKNAME,MOUNTPOINTS
@@ -45,13 +51,25 @@ ip -s link
 ```
 
 ```sh
-for sample in 1 2; do
-  date -u +%s
+for sample in 1 2 3; do
+  date -u +%FT%T.%NZ
+  cut -d' ' -f1 /proc/uptime
+  head -1 /proc/stat
+  cut -d' ' -f1-3 /proc/loadavg
+  free -b
+  grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SReclaimable|SwapTotal|SwapFree):' /proc/meminfo
   cat /proc/net/dev
   cat /proc/diskstats
-  if [ "$sample" = 1 ]; then sleep 30; fi
+  if [ "$sample" -lt 3 ]; then sleep 30; fi
 done
 ```
+
+Her turda [panelin kullandığı](reference.md#ölçümler-ve-geçmiş)
+`/api/metrics/realtime` yanıtındaki `ts` ve `unavailable` değerlerini not et.
+Süre için `/proc/uptime` ilk alanının farkını kullan. Aynı `ts` değerini
+iki örnek sayma. CPU için `/proc/stat` toplam satırında ilk sekiz sayacın
+farkları toplamından idle ve iowait farklarını çıkar, toplam farka böl ve
+100 ile çarp. Geçersiz aralıkları karşılaştırma dışında tut.
 
 | Alan | Karşılaştırma |
 |---|---|
@@ -86,11 +104,17 @@ Panel geçmişi kök diske aittir. [Telegram ek diskleri de değerlendirir](asse
 
 ## Container ölçümleri
 
-Yalnız özellik zaten açıksa çalıştır. Farklı yüklerdeki container'ları aynı
-zaman diliminde karşılaştır. CPU için iki geçerli Sentinel örneği bekle.
+Yalnız özellik zaten açıksa çalıştır. [Kaydedilen aralık](container-metrics.md#toplama-aralığı)
+ortam değerini geçersiz kılabilir. `/api/containers` yanıtından
+`interval_seconds`, `collected_at`, `available` ve `partial` değerlerini kaydet.
+Farklı yüklerdeki container'ları aynı zaman diliminde karşılaştır. İki ayrı
+`collected_at` için aşağıdaki okumayı tekrarla. CPU karşılaştırmasında yalnız
+`stats_available` ve `cpu_available` doğru olan örnekleri kullan.
 
 ```sh
-docker stats --no-stream
+date -u +%FT%TZ
+docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.PIDs}} {{.NetIO}}'
+date -u +%FT%TZ
 ```
 
 - [Docker stats](https://docs.docker.com/reference/cli/docker/container/stats/)

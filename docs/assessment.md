@@ -91,6 +91,12 @@ Docker sayaçlarını kullanıyor. Araçlar örnekleme penceresi ve önbellek he
 farklılaşabilir. [Linux ağ testi](../internal/monitor/host_network_test.go)
 özel koşullarda çalışıyor. Yerel testler mevcut sunucu için referans sağlamıyor.
 
+**İlk kayıt · 12 Aralık 2026 · Engellendi.** Üretimdeki Sentinel'e ait SSH
+hedefi ve panel oturumu doğrulanmadı. Sunucuya bağlantı kurulmadı. Çalışan
+imaj, iki tam ölçüm aralığına ait host ve panel değerleri, etkin container
+aralığı ve SSH takibinin durumu henüz bilinmiyor. [Salt okunur adımları](linux-validation.md)
+mevcut imaj değişmeden uygula. S02 için derlenen yerel test imajını referans alma.
+
 **İlk kayıt için kabul.** [Kontrol listesini](linux-validation.md) S01 öncesinde
 mevcut kurulumda uygula. CPU, RAM, swap, yük
 ortalamaları, disk kapasitesi ve I/O, ağ, container CPU/RAM, PID ve cgroup
