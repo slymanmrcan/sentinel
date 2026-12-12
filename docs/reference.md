@@ -28,6 +28,10 @@ flowchart LR
     API --> Auth["internal/auth"]
     API --> Monitor["internal/monitor"]
     Auth --> DB[("DuckDB")]
+    Auth -. Giriş reddi .-> Notify["internal/notify"]
+    Monitor -. Ölçüm ve kurallar .-> Notify
+    Notify --> DB
+    Notify -. Etkinse .-> Telegram["Telegram Bot API"]
     Monitor --> DB
     Monitor --> Host["/proc · /sys · host root"]
     Monitor -. opt-in .-> Docker["Docker Engine API"]
@@ -38,7 +42,7 @@ flowchart LR
 - Tarayıcı yalnızca rastgele, opaque bir `sentinel_session` cookie’si alır.
 - Cookie `HttpOnly` ve `SameSite=Strict` olarak ayarlanır.
 - Sunucuda session token’ın kendisi değil SHA-256 özeti tutulur.
-- Yazma istekleri session’a bağlı `X-CSRF-Token` ister.
+- Oturum gerektiren yazma istekleri oturuma bağlı `X-CSRF-Token` ister.
 - Aynı IP'den beş hatalı girişten sonra, kullanıcı adından bağımsız olarak
   15 dakika kilit uygulanır. Kilit restart sonrası da korunur; süresi dolunca
   veya başarılı girişte hata sayacı sıfırlanır.
@@ -50,8 +54,10 @@ flowchart LR
   Süresi dolmuş ve bir günden eski giriş denemeleri saatlik temizlenir.
 - Parola bcrypt ile hashlenir.
 - Parola uzunluğu 8 karakter ile bcrypt sınırı olan 72 byte arasındadır.
-- Parola değişimi kullanıcının tüm aktif oturumlarını kapatır.
-- `/healthz` public; dashboard ve `/api/*` auth korumalıdır.
+- Parola değişimi sonrasında uygulama tüm aktif oturumları silmeye çalışır.
+  [Yazma hatalarında iptal eksik kalabilir](assessment.md#s03-parola-değişimi-ve-oturum-iptali).
+- `GET /healthz` ve `POST /api/auth/login` oturum istemez. Panel ve diğer
+  API uçları oturum gerektirir.
 
 `AUTH_COOKIE_SECURE=true` yalnızca servis gerçekten HTTPS üzerinden
 yayınlanıyorsa kullanılmalıdır. Sentinel’i ağ üzerinden HTTP ile açmayın; HTTPS
@@ -61,7 +67,7 @@ reverse proxy arkasında tutun.
 
 | Method | Route | Auth | Açıklama |
 |---|---|---|---|
-| `GET` | `/healthz` | Hayır | DB + telemetry freshness |
+| `GET` | `/healthz` | Hayır | Veritabanı ve son host ölçümü |
 | `POST` | `/api/auth/login` | Hayır | Oturum aç |
 | `GET` | `/api/auth/me` | Evet | Kullanıcı + CSRF token |
 | `POST` | `/api/auth/logout` | Evet + CSRF | Oturumu kapat |
@@ -70,24 +76,62 @@ reverse proxy arkasında tutun.
 | `GET` | `/api/metrics/history?range=1h` | Evet | `1h`, `6h`, `24h`, `7d` |
 | `GET` | `/api/metrics/summary` | Evet | Rolling baseline |
 | `GET` | `/api/anomalies` | Evet | Anomaly geçmişi |
-| `GET` | `/api/alerts/rules` | Evet | Aktif threshold kuralları |
+| `GET` | `/api/alerts/rules` | Evet | Eşik kuralları ve etkinlik durumları |
 | `GET` | `/api/alerts/events` | Evet | Alert geçmişi |
-| `GET/POST/DELETE` | `/api/logs` | Evet | Event akışı |
+| `GET` | `/api/logs` | Evet | Olay geçmişi |
+| `POST/DELETE` | `/api/logs` | Evet + CSRF | Olay ekle veya geçmişi temizle |
 | `GET` | `/api/system/details` | Evet | Process, port, kernel |
 | `GET` | `/api/system/services` | Evet | Allowlist'teki systemd servislerinin cache'li status bilgisi |
 | `GET` | `/api/system/services/{unit}/logs` | Evet | Allowlist'teki tek servis için on-demand journal özeti |
 | `GET` | `/api/notifications/telegram` | Evet | Telegram durumu |
-| `POST` | `/api/notifications/telegram/test` | Evet + CSRF | Test bildirimini kuyruğa alır |
+| `POST` | `/api/notifications/telegram/test` | Yönetici + CSRF | 202 isteğin kabul edildiğini gösterir. Teslimat ayrıca izlenir. |
 | `GET` | `/api/containers` | Evet | Opsiyonel container snapshot'ı |
 | `PUT` | `/api/containers/settings` | Evet + CSRF | Container ölçüm aralığını değiştirir |
-| `GET` | `/api/export/*.csv` | Evet | CSV export |
+| `GET` | `/api/export/*.csv` | Evet | `metrics`, `anomalies`, `alerts` veya `logs` |
 
-Network kartı anlık inbound/outbound hızını ve host açılışından beri biriken
-inbound, outbound ve toplam byte sayaçlarını gösterir. Bu host seviyesinde tüm
-ağ arayüzlerinin toplamıdır; bridge, veth ve loopback trafiğini içerebileceği
-için internet sağlayıcısı fatura ölçümü olarak değerlendirilmemelidir.
-`NETWORK_INTERFACES=eth0,wlan0` gibi açık bir liste verilerek hangi sayaçların
-dahil olacağı sınırlandırılabilir.
+## Sağlık kontrolü
+
+[GET /healthz](../internal/httpapi/server.go#L145) `SELECT 1` sorgusunu ve son host
+ölçümünü kontrol eder. Docker imajındaki `sentinel healthcheck` aynı yolu çağırır.
+
+| Yanıt | Anlamı |
+|---|---|
+| `503 database unavailable` | İki saniye süre tanınan veritabanı kontrolü başarısız oldu. |
+| `503 telemetry unavailable` | İlk örnek gelmedi, ölçüm 90 saniyeden eski, saat 5 saniyeden fazla ileride veya son örnek kaydedilemedi. |
+| `200 OK` | Veritabanı sorgusu ve son host örneği kontrolleri geçti. |
+
+Kısmi sensör kaybı, Docker, systemd ve Telegram hataları tek başına 503 üretmez.
+Eksik alanlar için `/api/metrics/realtime` yanıtındaki `unavailable` listesini
+ve ilgili panel kartını kontrol et.
+
+## Ölçümler ve geçmiş
+
+Host toplayıcısı açılışta ve ardından her 30 saniyede bir çalışır. Docker
+toplayıcısının zamanlayıcısı ayrıdır. [Geçmiş sorgusu](../internal/store/telemetry.go#L38)
+her zaman dilimindeki geçerli değerlerin ortalamasını verir.
+
+| Seçilen aralık | Gruplama süresi |
+|---|---|
+| 1 saat | 10 saniye |
+| 6 saat | 1 dakika |
+| 24 saat | 5 dakika |
+| 7 gün | 30 dakika |
+
+Gruplama ölçüm sıklığını artırmaz. Eksik işaretlenen ölçümler SQL `NULL` olarak saklanır.
+Bir dilimdeki bütün değerler eksikse o alan grafikte boş gösterilir. Hiç örnek
+olmayan dilimler sorguda satır üretmez. Canlı eklemede ayrıca
+[aynı dakikadaki ölçümler atlanabilir](assessment.md#s05-canlı-grafik-ve-zaman-aralığı).
+
+Ağ kartı alış ve gönderim hızlarıyla arayüzlerin birikimli bayt sayaçlarını
+gösterir. Sayaçlar arayüz yeniden oluşturulduğunda sıfırlanabilir. Varsayılan
+toplama bridge, veth ve loopback dahil olabilir. Kapsamı `NETWORK_INTERFACES`
+ile sınırlandırabilirsin. Bu toplamlar internet faturası ölçümü için uygun değildir.
+[Kesintiler hız hesabını etkileyebilir](assessment.md#s07-sayaç-kesintisi-ve-hız-hesabı).
+
+`HOST_PROC` ayarlandığında ağ sayaçları ve dinleyen TCP portları host PID 1
+ağ alanından okunur. Bu veriler alınamazsa container sayaçlarına geçilmez.
+Portun sahibi belirlenemediğinde süreç adı bilinmiyor olarak gösterilir.
+Sistem ayrıntıları 60 saniye önbellekte tutulur.
 
 ## Systemd servis gözetimi
 
@@ -103,33 +147,21 @@ Services bölümü active/failed durumu, enable durumu, `Restart=` politikası v
 mevcut systemd manager oturumundaki restart sayısını gösterir. Status sorgusu
 60 saniye cache'lenir. Son journal kayıtları yalnız servis kartındaki alan
 açıldığında ayrı endpoint'ten okunur. Doğrudan hostta çalıştırıldığında
-`systemctl` ve `journalctl` PATH'te olmalıdır. Docker image bu araçları içerir;
-Compose kurulumu mevcut read-only host root mount'u üzerinden host system bus
-ve journal'ını okur. Erişim yoksa
-API boş/yanıltıcı durum üretmek yerine özelliği `unavailable` olarak işaretler.
+`systemctl` ve `journalctl` PATH'te olmalıdır. Docker imajı bu araçları içerir.
+[Komut çalıştırıcısı](../internal/monitor/systemd.go#L87) varsa host kökü
+altındaki D-Bus yolunu seçer. Compose ayrıca `/run/systemd` ve sistem
+veri yolu soketini bağlar. Journal sorgusu `HOST_ROOT` ayarlıysa `--root`
+kullanır. Erişilemeyen durumlar panelde kullanılamıyor olarak gösterilir.
 
 ## Container telemetrisi
 
-Container görünümü aynı dashboard içinde ayrı bir bölümdür ve varsayılan olarak
-kapalıdır. En güvenli tercih, sadece gerekli read-only route'ları açan,
-kimlik doğrulamalı ve ağ ile sınırlandırılmış bir Docker API proxy'sidir:
+Container ölçümleri varsayılan olarak kapalıdır. Mevcut Compose bu durumda da
+Docker socket'ini bağlar. [Container rehberi](container-metrics.md) erişim
+seçeneklerini, toplama aralığını, kapasite sınırlarını ve eksik veri davranışını açıklar.
 
-```env
-CONTAINER_METRICS_ENABLED=true
-CONTAINER_API_URL=http://docker-metrics-proxy:2375
-```
+## Oturum ve CSRF
 
-Doğrudan `/var/run/docker.sock` bağlantısı da desteklenir. Mevcut Compose dosyası
-socket'i bağlar; bu erişim host üzerinde yüksek yetki verir. Kısıtlı HTTP proxy'ye
-geçerseniz socket mount'unu kaldırın. Ayrı bir override dosyası gerekmez.
-Kurulum ve ölçüm anlamları için [container metrics rehberine](container-metrics.md) bakın.
-
-Header'daki interval seçici `15s`, `30s`, `45s`, `1m` ve `2m` seçeneklerini
-gerçek collector timer'ına uygular. Seçim DuckDB'ye kaydedilir ve restart sonrası
-korunur; `.env` değeri yalnız henüz kayıtlı bir UI seçimi yokken başlangıç
-varsayılanıdır.
-
-Cookie ve CSRF ile örnek:
+Yerel test ortamında örnek giriş isteği
 
 ```bash
 curl -c /tmp/sentinel.cookies \
@@ -138,7 +170,7 @@ curl -c /tmp/sentinel.cookies \
   http://localhost:8000/api/auth/login
 ```
 
-Login response içindeki `csrf_token`, `POST`/`PUT`/`DELETE` isteklerinde
+Giriş yanıtındaki `csrf_token`, oturum gerektiren `POST`/`PUT`/`DELETE` isteklerinde
 `X-CSRF-Token` header’ı olarak gönderilir. Parolayı shell history’ye yazmamak
 için gerçek kullanımda güvenli bir secret yöntemi tercih edin.
 
@@ -147,33 +179,27 @@ için gerçek kullanımda güvenli bir secret yöntemi tercih edin.
 Overview içindeki **Storage**, `/` ve `/mnt/block` gibi bağlı diskleri 30 saniyede bir
 ayrı kartlarda gösterir. Ana disk **System disk**, `/mnt/block` **Block storage**
 olarak adlandırılır; kullanım, toplam kapasite ve kullanılabilir alan öne çıkar.
-`/boot`, `/boot/efi` ve `/efi` bölümleri açılır **System partitions** detayındadır. Linux'ta `HOST_PROC/1/mountinfo` üzerinden
-diskler keşfedilir; kapasiteleri `HOST_ROOT` altındaki karşılıklarından okunur.
+`/boot`, `/boot/efi` ve `/efi` bölümleri açılır **System partitions** detayındadır. Linux'ta diskler
+`HOST_PROC` tanımlıysa o dizindeki `1/mountinfo` üzerinden, aksi halde
+`/proc/self/mountinfo` üzerinden keşfedilir. Compose kurulumunda kapasiteleri
+`HOST_ROOT` altındaki karşılıklarından okunur.
 `tmpfs`, sanal dosya sistemleri, container overlay'leri ve loop diskleri listelenmez.
 Okunamayan veya Docker içinden doğru cihaza ulaşılmayan disk `Unavailable` görünür.
 Disk sunucuda bağlıyken konteyneri oluşturun; sonradan eklenen mount görünmüyorsa
 `docker compose up -d --force-recreate sentinel` ile yeniden oluşturun.
 
-**Root disk /** kartı, geçmiş grafikler ve mevcut disk alarm kuralları `/` diskine
-aittir. Ek diskler canlı listede gösterilir; disk bazlı geçmiş ve alarm kuralı
-henüz tutulmaz. Canlı genel sağlık göstergesi ek disklerin doluluğunu da dikkate alır.
+**Root disk /** kartı, geçmiş grafikler ve paneldeki disk alarm geçmişi
+`/` diskine aittir. Genel sağlık göstergesi ek diskleri de dikkate alır.
+Telegram aynı eşiği ek disklere de uygular. [Kısmi disk hatası](assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı)
+bu bildirimleri etkileyebilir.
 
 ## Kalite kontrolleri
 
-```bash
-make test
-make vet
-make build
-docker compose config --quiet
-```
+[Geliştirme rehberi](development.md#kapsama-göre-kontroller) yerel kontrolleri
+ve [CI](../.github/workflows/ci.yml) kapsamını açıklar. Çalışan kurulumdaki
+ölçümler için [Linux kontrol listesini](linux-validation.md) kullan.
 
-CI her push/PR için format, race detector, coverage, vet, Go build ve Docker
-image build kontrollerini çalıştırır. Gerçek Linux host ve Docker karşılaştırma
-adımları [Linux validation checklist](linux-validation.md) içinde yer alır.
-
-`make vulncheck` güncel vulnerability verisi için ağ erişimi ister.
-
-## Veri ve retention
+## Veri saklama
 
 - Metrics: 30 gün
 - Anomalies: 30 gün
@@ -183,28 +209,3 @@ adımları [Linux validation checklist](linux-validation.md) içinde yer alır.
 
 `data/`, `metrics.db`, DuckDB WAL dosyaları, `.env` ve binary çıktıları Git’e
 alınmaz.
-
-## Telemetry correctness
-
-- Docker inventory includes stopped containers. Stopped/paused/restarting items
-  remain visible without stats requests. A failed stats request marks only that
-  container unavailable; totals are withheld when incomplete. CPU is unavailable
-  until two valid samples exist. Metadata remains visible beyond the 64-running-
-  container stats budget. Removed containers are not a persistent expected-service
-  inventory; intentionally stopped jobs can also appear as not running.
-- Host and Docker collection run independently. Host data older than 90 seconds
-  is stale; `/healthz` returns 503 before the first sample, on stale collection or
-  on failed metric persistence. Partial optional sensors do not fail healthchecks.
-- Valid fields in partial samples are retained. Missing fields are SQL NULL,
-  excluded from statistical baselines, and shown as gaps in charts. Other valid
-  metrics continue to trigger alerts. Persistence failures are logged; writing an
-  alert to a full/unavailable database cannot be guaranteed.
-- With `HOST_PROC` set to a host proc mount, counters and TCP listeners explicitly
-  use the host PID 1 network namespace. They never silently fall back to the
-  container namespace. Without it, native OS readers are used. Unreadable socket
-  ownership is shown as unknown. System details share a 60-second cache.
-- `NETWORK_INTERFACES` remains an explicit selector. Empty means the sum of all
-  interfaces, including bridges/veth/loopback, not ISP traffic. A missing selected
-  interface marks the measurement unavailable.
-
-See [Linux validation](linux-validation.md) for deployment comparisons.

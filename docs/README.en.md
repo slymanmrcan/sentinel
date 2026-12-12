@@ -14,13 +14,16 @@ The Go code is split into:
 - `internal/config`: environment contract
 - `internal/httpapi`: router, middleware, and handlers
 - `internal/monitor`: collection, anomaly detection, and alert evaluation
+- `internal/notify`: Telegram delivery, alert state and scheduled summaries
 - `internal/store`: DuckDB schema and queries
 - `web`: embedded responsive UI
 
 ## First run
 
+Use an isolated development checkout with disposable data for this test.
+
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 # Replace ADMIN_PASSWORD with a value of at least 8 characters.
 make run
 ```
@@ -40,7 +43,7 @@ as fallbacks when the new variables are absent.
 
 - Opaque server-side sessions; only the token hash is persisted
 - HttpOnly, SameSite=Strict session cookie
-- Session-bound CSRF token for state-changing requests
+- Session-bound CSRF token for authenticated writes
 - bcrypt password hashing
 - Persistent 15-minute lockout after five failed attempts per client IP,
   across all usernames; expired counters and successful sign-ins start fresh
@@ -48,18 +51,19 @@ as fallbacks when the new variables are absent.
 - Global password-check budget: burst of 10, refilling once every 3 seconds
   (20/minute sustained); this short-term budget resets on restart
 - `Retry-After` on rate limits; hourly cleanup of expired attempts older than a day
-- Password changes revoke all sessions
-- Public `/healthz`; authenticated dashboard and API
+- Password changes trigger session revocation in a separate database operation.
+  [Known failure cases (Turkish)](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
+- Public `/healthz` and login. The dashboard and remaining API routes require a session.
 
-Set `AUTH_COOKIE_SECURE=true` only when the browser reaches Sentinel over
-HTTPS. Keep network deployments behind an HTTPS reverse proxy.
+Set `AUTH_COOKIE_SECURE=true` for HTTPS. Keep network deployments behind an HTTPS reverse proxy.
 
-For a single trusted Nginx Proxy Manager hop, set `TRUST_PROXY_HEADERS=true`.
-Otherwise all visitors share the proxy IP and its lockout. Sentinel reads the
-rightmost `X-Forwarded-For` address appended by standard NPM, ignoring spoofable
-prefixes. Only enable this when direct access is restricted to trusted callers.
-With an additional CDN/proxy before NPM, verify trusted real-IP handling there
-first; otherwise the CDN/proxy address is rate-limited instead of the visitor.
+Enable `TRUST_PROXY_HEADERS` only after restricting access to the trusted
+proxy and checking how it sets forwarded headers. Sentinel reads the final
+`X-Forwarded-For` entry for the client IP. It uses the first forwarded host
+and protocol for origin checks. Without proxy trust, visitors behind a single
+proxy can share one IP lockout.
+If a CDN sits in front of Nginx Proxy Manager, verify that the proxy
+passes the actual client IP to Sentinel.
 
 When the proxy rewrites the upstream Host header, set the public browser origin
 explicitly:
@@ -75,7 +79,7 @@ Requirements: a Linux host, Docker Engine with Compose, and an HTTPS reverse
 proxy on the shared Docker network. Go is only needed for native development.
 
 ```bash
-cp .env.example .env
+test -f .env || cp .env.example .env
 chmod 600 .env
 stat -c '%g' /var/run/docker.sock
 # Edit .env: set ADMIN_PASSWORD, DOCKER_GID to the numeric stat output,
@@ -88,13 +92,11 @@ docker compose exec sentinel /app/sentinel healthcheck
 
 Wait for the first collection before checking health. Configure the proxy to
 forward to `sentinel:8000` over HTTP, with HTTPS on its public endpoint.
-When direct access is restricted to the trusted proxy, set
-`TRUST_PROXY_HEADERS=true` to use client IPs for login limits.
+Check the proxy trust conditions above before enabling forwarded headers.
 
 `DOCKER_GID` is a Compose setting, not an application setting. Set it from the
 socket on the Linux server. The sample leaves it empty to avoid assuming a host
 specific group ID. `SYSTEMD_UNITS` is also empty until you choose service names.
-
 
 Compose exposes port `8000` only on the external `infra_net`; it does not
 publish a host port. The container uses a read-only root filesystem, dropped
@@ -103,7 +105,8 @@ capabilities, no-new-privileges, and read-only host inspection mounts.
 Container telemetry is disabled by default in configuration, but the current
 Compose file mounts `docker.sock`. Direct socket access grants highly privileged
 daemon access, including when mounted read-only. If using a restricted HTTP
-proxy instead, remove the socket mount. No separate override file is included.
+proxy instead, remove the socket mount and verify the host root mount does
+not leave an alternate path to the daemon. No separate override file is included.
 See [container metrics](container-metrics.md).
 
 The header interval selector changes the actual Docker collection timer and
@@ -116,7 +119,8 @@ A plain `docker compose restart` does not load updated environment values.
 Persistent data lives in `./data`; stop Sentinel before making a database backup.
 
 See the [Turkish quick start](../README.md), [environment reference](configuration.md),
-and [Telegram guide](telegram.md) for all options.
+[Telegram guide](telegram.md), [production review](assessment.md) and
+[task board](../KANBAN.md). The [development workflow](development.md) is in Turkish.
 
 ## Validation
 
@@ -147,6 +151,7 @@ recent journal excerpt is loaded on demand for one allowlisted unit. It is
 read-only and exposes no service-control endpoint.
 
 The network card shows live inbound/outbound throughput and the inbound,
-outbound, and combined byte counters accumulated since the host booted. These
-are host-wide interface counters and can include bridge, veth, and loopback
-traffic, so they should not be treated as ISP billing measurements.
+outbound, and combined byte counters accumulated since the respective interface counters were last reset.
+By default, these can include bridge, veth, and loopback traffic. Use
+`NETWORK_INTERFACES` to select interfaces. These totals cannot establish ISP
+billing usage.

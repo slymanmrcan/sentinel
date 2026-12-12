@@ -56,6 +56,11 @@ onayı değildir. Testler en fazla dakikada bir işlenir. Durum API'si
 
 ## Alarm ve toparlanma
 
+> **Ek disklerde bilinen sorun** — Tek bir disk okunamadığında diğer ek
+> disklerin alarm beklemesi kesilebilir ve günlük özette geçerli değerler
+> gizlenebilir. Kök disk ayrı değerlendirilir.
+> [S11 ve doğrulama senaryosu](assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı)
+
 CPU Telegram bildirimleri, mevcut collector ölçümleri ve aynı sunucunun DuckDB
 geçmişi üzerinden uyarlanır. En az bir mevcut CPU alarm kuralı etkin olmalıdır.
 Varsayılan davranış:
@@ -141,11 +146,18 @@ Hesap adı yerine kısa SHA-256 kimlik izi kullanılır. Parola, cookie, Authori
 ham istek ve ham servis logu gönderilmez. Global parola bütçesi veya eşzamanlılık
 limiti nedeniyle parola kontrolüne girmeyen istekler başarısız parola sayılmaz.
 
-Kaynak IP mevcut `TRUST_PROXY_HEADERS` politikasıyla aynıdır: varsayılan olarak
-socket adresi; açıkken doğrulanan en sağdaki `X-Forwarded-For` adresi. Bu ayarı
+Kaynak IP varsayılan olarak bağlantı adresidir. `TRUST_PROXY_HEADERS` açıkken
+[son iletilen IP](configuration.md#https-ve-proxy) kullanılır. Bu ayarı
 ancak doğrudan erişim güvenilir proxy ile sınırlandırılmışsa açın. İstemcinin
 başlığın başına eklediği sahte IP kullanılmaz. Bu özellik tüm sunucu için saldırı
 tespiti veya koruma iddiası taşımaz; otomatik IP engelleme yapmaz.
+
+### SSH takibi
+
+> **Debian 12 uyarısı** — İlk okuma başarılı görünse bile sonraki
+> `journalctl` çağrısı uyumsuz seçenekler yüzünden başarısız olabilir.
+> Yeni kayıtların işlendiği doğrulanana kadar bu bildirime tek başına güvenmeyin.
+> [S10 ve test kapsamı](assessment.md#s10-ssh-journal-takibi)
 
 `TELEGRAM_SSH_ENABLED=true` ayrı ve isteğe bağlı OpenSSH journal takibini açar.
 `journalctl`, sistem journal okuma izni ve `ssh.service`/`sshd.service` kayıtları
@@ -156,8 +168,8 @@ olay işlenir. Yoğunlukta atlanan kayıtlar panelde **Kısmi** olarak gösteril
 Yalnızca OpenSSH `Failed password/publickey` kayıtları yorumlanır; başka SSH
 sunucuları, özel unit adları ve düz metin auth.log bu sürümde kapsanmaz. Erişim
 yoksa veya erişim kayıtla doğrulanamıyorsa panelde **Kullanılamıyor** görünür;
-boş journal sağlıklı sunucu kanıtı değildir. Cursor geçersizleşirse eski log
-tekrar taranmaz, yeni başlangıç noktası alınır.
+boş journal sağlıklı sunucu kanıtı değildir. Komut hata verirse konum sıfırlanır.
+Sonraki okuma yeni bir başlangıç noktası arar. Bu sırada olaylar atlanabilir.
 
 ## Sınırlar ve teslimat
 
@@ -188,8 +200,8 @@ tekrar taranmaz, yeni başlangıç noktası alınır.
   sınırlıdır; DuckDB dosyasının fiziksel boyutu WAL/checkpoint davranışına da bağlıdır.
 
 **Sunucu tamamen kapanırsa veya dış ağ bağlantısı kesilirse aynı sunucudaki
-Sentinel Telegram mesajı gönderemez. Harici heartbeat servisi bu çalışmanın
-kapsamında değildir.**
+Sentinel Telegram mesajı gönderemez.** [Bağımsız izleme](assessment.md#s14-bağımsız-erişilebilirlik-takibi)
+ve [depolama hataları](assessment.md#s13-veritabanı-kesintisi-ve-bildirimler) ayrı değerlendirilir.
 
 Test kapsamı, mevcut kontrol bulguları ve kaynak ölçüm koşulları:
 [Telegram doğrulama notları](telegram-validation.md).

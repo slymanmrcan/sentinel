@@ -1,0 +1,52 @@
+# Sentinel görev panosu
+
+[Çalışma rehberi](docs/development.md) · [Bulgular ve kabul ölçütleri](docs/assessment.md) · [Linux kontrol listesi](docs/linux-validation.md) · [Kurulum](README.md)
+
+**Aşama 0 · Hazırlık — Tamamlandı.** Yol haritası, kaynak incelemesi ve çalışma
+süreci belgelendi. [Yerel doğrulama kaydı](docs/assessment.md#doğrulama-kaydı)
+üretim ortamını kapsamıyor. **Sıradaki görev S02.** Henüz uygulama çalışması başlamadı.
+
+## Uygulama sırası
+
+Numara çalışma sırasını, öncelik risk düzeyini gösterir. P0 kritik, P1 yüksek,
+P2 normal önceliktir. Kart başlığı ilgili bulguya ve kabul ölçütlerine gider.
+Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığını belirtir.
+
+| Sıra | Görev | Öncelik | Tür | Durum | Bağımlılık veya karar | Sonuç / commit |
+|---:|---|---|---|---|---|---|
+| **1. aşama** | **Güvenlik ve mevcut durum** | | | | | |
+| 1 | [S02 · Go sürümü, bağımlılıklar ve güvenlik taraması](docs/assessment.md#s02-go-sürümü-ve-güvenlik-taraması) | P0 | Güvenlik | Sırada | Hazırlık tamamlandı | — |
+| 2 | [S09 · Linux sunucusu referans ölçümleri](docs/assessment.md#s09-linux-ve-container-karşılaştırması) | P1 | Ölçüm | Sırada | Mevcut imaj ve salt okunur erişim | — |
+| 3 | [S04 · Reverse proxy, istemci IP ve giriş güvenliği](docs/assessment.md#s04-proxy-ve-giriş-kilidi) | P1 | Yapılandırma | Sırada | Gerçek proxy zinciri | — |
+| 4 | [S14 · Bağımsız erişilebilirlik takibi](docs/assessment.md#s14-bağımsız-erişilebilirlik-takibi) | P1 | İşletim | Karar bekliyor | Mevcut izleyici ve bildirim kanalı | — |
+| 5 | [S01 · Docker socket ve host yetkileri](docs/assessment.md#s01-docker-ve-host-yetkileri) | P0 | Güvenlik | Karar bekliyor | S09 ilk kayıt ve yetki tasarımı | — |
+| 6 | [S03 · Oturum ve parola yönetimi](docs/assessment.md#s03-parola-değişimi-ve-oturum-iptali) | P1 | Güvenlik | Karar bekliyor | Atomiklik ve çıkış yanıtı | — |
+| **2. aşama** | **Ölçüm doğruluğu** | | | | | |
+| 7 | [S05 · Canlı grafik örnekleri ve zaman penceresi](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) | P1 | Panel | Sırada | Dört zaman aralığı | — |
+| 8 | [S07 · Sayaç kesintileri ve sahte hız sıçramaları](docs/assessment.md#s07-sayaç-kesintisi-ve-hız-hesabı) | P1 | Ölçüm | Sırada | Hız ve toplam geçerliliği | — |
+| 9 | [S06 · Disk I/O çift sayımı](docs/assessment.md#s06-disk-trafiğinde-çift-sayım) | P1 | Ölçüm | Karar bekliyor | S07 ve disk katmanı | — |
+| 10 | [S08 · Ağ arayüzleri ve düşük hızlar](docs/assessment.md#s08-ağ-kapsamı-ve-düşük-hızlar) | P1 | Ölçüm ve panel | Karar bekliyor | S07 ve arayüz kapsamı | — |
+| **3. aşama** | **Alarm güvenilirliği** | | | | | |
+| 11 | [S11 · Ek disk alarmlarının bağımsızlığı](docs/assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı) | P1 | Alarm | Sırada | Kök ve ek disk senaryoları | — |
+| 12 | [S10 · SSH journal ve systemd uyumu](docs/assessment.md#s10-ssh-journal-takibi) | P1 | Uyumluluk | Sırada | S09 sonrası koşullu öncelik | — |
+| 13 | [S13 · DuckDB yazma hataları ve bildirimler](docs/assessment.md#s13-veritabanı-kesintisi-ve-bildirimler) | P2 | Dayanıklılık | Sırada | S14 ve izole test ortamı | — |
+| **4. aşama** | **Performans** | | | | | |
+| 14 | [S12 · CPU, RAM, DuckDB ve kaynak sınırları](docs/assessment.md#s12-kaynak-sınırları-ve-duckdb) | P2 | Performans | Sırada | S09 verileri ve temsili yük | — |
+
+- **S09** için S01 öncesi referansı sakla. S01 sonrasında ve ölçüm düzeltmelerinden
+  sonra aynı kontrolleri tekrarla. Her karşılaştırmayı ilgili görevle ilişkilendir.
+- **S10** üretimde `TELEGRAM_SSH_ENABLED=true` ise ilk S09 kaydının hemen
+  ardından, S04'ten önce yapılır. Bu durumda 12. sırada tekrarlanmaz.
+  Üretim ayarı henüz doğrulanmadı. Örnek dosya tek başına kanıt sayılmaz.
+
+## Henüz sıralanmamış bulgular
+
+- [S15 · Eksik ve eski host verilerinin panelde gösterimi](docs/assessment.md#s15-eksik-ve-eski-host-verileri)
+  · P1 · Panel · Karar bekliyor · Yerel örnekle doğrulandı. Plan sırası açık.
+
+## Güncelleme kuralı
+
+Aynı anda tek kart üzerinde çalış. Durumlar **Karar bekliyor**, **Sırada**,
+**Devam ediyor**, **Doğrulama**, **Engellendi** ve **Tamamlandı**.
+Kararı veya engeli ilgili bulguya, kısa doğrulama sonucunu ve varsa commit
+referansını karta yaz. [Kapanış adımlarını](docs/development.md#görev-akışı) izle.

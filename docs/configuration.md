@@ -35,11 +35,12 @@ bunların yerine geçer.
 | `AUTH_COOKIE_SECURE` | `false` | Tarayıcı HTTPS ile bağlanıyorsa `true`; yerel HTTP için `false`. |
 | `AUTH_SESSION_TTL` | `12h` | Oturum süresi; `15m`–`720h`. |
 | `AUTH_ALLOWED_ORIGINS` | boş | Virgülle ayrılmış tarayıcı origin'leri; ör. `https://sentinel.example.com`. Path/query ekleme. |
-| `TRUST_PROXY_HEADERS` | `false` | Yalnız güvenilir proxy/ağ istemcileri erişebiliyorsa aç. Giriş limitlerinde en sağdaki `X-Forwarded-For` IP'sini kullanır. |
+| `TRUST_PROXY_HEADERS` | `false` | Yalnızca [proxy zincirini doğruladıktan](#https-ve-proxy) sonra aç. İstemci IP ve origin denetimini etkiler. |
 
-`ADMIN_PASSWORD` boşken mevcut admin hesabı değiştirilmez. Panelden değiştirdiğin
+`ADMIN_PASSWORD` ve eski `AUTH_PASSWORD` boşken mevcut admin hesabı değiştirilmez. Panelden değiştirdiğin
 parolanın restart sonrası korunması için bu değeri boş bırak. Kurtarma/reset için
-tekrar doldurup yeniden başlat; parola değişirse mevcut oturumlar kapatılır.
+tekrar doldurup yeniden başlat. Parola değişince uygulama oturumları silmeyi dener.
+İkinci yazma başarısız olursa [oturum iptali eksik kalabilir](assessment.md#s03-parola-değişimi-ve-oturum-iptali).
 
 Eski kurulumlarda `ADMIN_EMAIL` ve `AUTH_USER`, `ADMIN_LOGIN` boşsa;
 `AUTH_PASSWORD`, `ADMIN_PASSWORD` boşsa fallback olarak okunur. Compose yalnızca
@@ -70,7 +71,8 @@ değildir. Seçilen bir ağ arayüzü bulunamazsa ölçüm kullanılamıyor olar
 
 Compose varsayılan olarak `docker.sock` bağlar. Container ölçümleri kapalı olsa da
 mount devam eder; `:ro` Docker API yetkilerini kısıtlamaz. Kısıtlı API proxy'sine
-geçersen socket mount'unu kaldır. [Container rehberi](container-metrics.md).
+geçersen socket mount'unu kaldır. Host kökü üzerinden kalan erişimi de
+[kontrol et](assessment.md#s01-docker-ve-host-yetkileri). [Container rehberi](container-metrics.md).
 
 ## HTTPS ve proxy
 
@@ -93,12 +95,18 @@ Nginx Proxy Manager ile tek güvenilir proxy geçişinde:
 TRUST_PROXY_HEADERS=true
 ```
 
-Bu ayarı yalnız doğrudan erişim güvenilir proxy/ağ istemcileriyle sınırlıysa aç.
-Standart NPM `X-Forwarded-For` sonuna bağlanan istemcinin IP'sini ekler; Sentinel
-önceki, istemcinin ekleyebileceği adreslere güvenmez. Kapalıysa bütün ziyaretçiler
-proxy IP'sini paylaşır; bir ziyaretçinin hatalı girişleri diğerlerini de kilitleyebilir.
-NPM önünde CDN/başka proxy varsa gerçek istemci IP'sinin NPM'de güvenilir biçimde
-çözüldüğünü doğrula. Özel NPM ayarları bu başlığın davranışını değiştirebilir.
+Bu ayarı yalnızca doğrudan erişimi güvenilir proxy ile sınırladıktan ve
+başlıkları doğruladıktan sonra aç. Aynı Docker ağındaki diğer istemcileri de
+hesaba kat. Kapalıyken tek proxy arkasındaki ziyaretçiler aynı IP kilidini paylaşabilir.
+
+- [İstemci IP](../internal/auth/auth.go#L328) için son `X-Forwarded-For`
+  öğesi kullanılır. Eksik veya geçersizse bağlantı adresine dönülür. CDN
+  varsa proxy'nin gerçek istemci adresini güvenilir biçimde belirlediğini doğrula.
+- [Origin kontrolü](../internal/auth/auth.go#L285) güven açıkken
+  `X-Forwarded-Host` ve `X-Forwarded-Proto` başlıklarının **ilk** öğelerini
+  kullanır. Proxy bu alanları kendisi yazmalı. `AUTH_ALLOWED_ORIGINS` ek izin
+  sağlar. Listede eşleşme yoksa istek adresiyle karşılaştırma devam eder.
+  `Origin` yoksa bu kontrol geçer. Oturum gerektiren yazmalarda CSRF denetimi sürer.
 
 ## Telegram
 
@@ -124,4 +132,4 @@ sayısal chat ID gereklidir. [Kurulum, test ve bildirim davranışı](telegram.m
 | `TELEGRAM_CPU_RECOVERY_HOLD` | `3m` | Toparlanma beklemesi; `30s`–`1h`. |
 | `TELEGRAM_BRUTE_WINDOW` | `5m` | Başarısız giriş sayma penceresi; `1m`–`1h`. |
 | `TELEGRAM_BRUTE_THRESHOLD` | `5` | Pencere içindeki ret eşiği; `3`–`1000`. |
-| `TELEGRAM_SSH_ENABLED` | `false` | İsteğe bağlı OpenSSH journal takibi; `journalctl` ve okuma izni gerekir. |
+| `TELEGRAM_SSH_ENABLED` | `false` | OpenSSH journal takibi için okuma izni gerekir. [Debian 12 uyumluluk sorununu](assessment.md#s10-ssh-journal-takibi) kontrol et. |

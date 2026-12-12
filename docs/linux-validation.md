@@ -1,98 +1,128 @@
-# Linux validation checklist
+# Linux ölçümlerini doğrulama
 
-Use this checklist on the actual Linux host before treating the dashboard as
-production-verified. macOS unit tests and a successful image build cannot prove
-host `/proc`, `/sys`, cgroup or Docker daemon behavior.
+[S09 bulgusu](assessment.md#s09-linux-ve-container-karşılaştırması) · [Pano](../KANBAN.md) · [Yerel testler ve derleme](development.md#kapsama-göre-kontroller)
 
-## Static checks
+Bu liste mevcut kurulumu **salt okunur** incelemek içindir. İlk kaydı S01
+öncesinde al. Yetkiler değiştikten ve ölçüm düzeltmeleri yapıldıktan sonra
+aynı listeyle yeni kayıtlar oluştur. Önceki sonuçları koru. Bu belge canlı
+sunucuda doğrulama yapıldığı anlamına gelmez.
 
-```bash
-go test -race ./...
-go vet ./...
-go build ./cmd/api
-docker compose config --quiet
-docker build -t sentinel:validation .
+## Referans koşulları
+
+- Tarih, saat dilimi, dağıtım, çekirdek, Docker ve cgroup sürümünü yaz. Çalışan
+  imaj kimliğini geliştirme dalındaki commit'ten ayrı tut. Komutlar mevcut
+  Compose servisinin adını kullanır. Yalnız yetkili olduğun ortamda çalıştır.
+- Panelden host ve container örnek zamanlarını, etkin ölçüm aralığını, seçili
+  arayüzleri, diskleri ve kullanılan özellikleri kaydet. SSH takibi ayarını
+  yetkili operatörle doğrula. `.env` veya tüm container ayarlarını dökme.
+- Mevcut yükü gözle. Özellik açma, servis başlatma, mount değiştirme veya
+  yeniden oluşturma. Erişilemeyen kontrolleri gerekçeleriyle işaretle.
+
+```sh
+date -u
+uname -r
+grep '^PRETTY_NAME=' /etc/os-release
+docker info --format '{{.ServerVersion}} cgroup={{.CgroupVersion}}'
+docker inspect --format '{{.Image}}' sentinel
+docker compose ps sentinel
 ```
 
-## Host telemetry comparison
+## Host ölçümleri
 
-Run Sentinel for at least two collection intervals, then compare:
+En az iki toplama aralığı gözle. CPU için ikinci çıktıyı aynı zaman dilimindeki
+panel örneğiyle karşılaştır. Ayrı bir terminalde sayaçları zaman damgasıyla
+iki kez al. İki okuma arasındaki gerçek süreyi kullan.
 
-```bash
-top -b -n 2 -d 10
+```sh
+top -b -n 2 -d 30 | grep -E 'Cpu|CPU'
 free -b
-df -B1 /
-df -B1 /mnt/block
+grep -E '^(MemTotal|MemFree|MemAvailable|Buffers|Cached|SReclaimable|SwapTotal|SwapFree):' /proc/meminfo
 cat /proc/loadavg
+df -B1 /
+if mountpoint -q /mnt/block; then df -B1 /mnt/block; fi
+lsblk -o NAME,TYPE,PKNAME,MOUNTPOINTS
 ip -s link
-cat /proc/net/dev
 ```
 
-For the repository's Compose setup, compare the explicit host namespace with
-the caller's namespace inside Sentinel:
-
-```bash
-docker compose exec sentinel sh -c 'readlink /host/proc/net; cat /host/proc/1/net/dev; cat /host/proc/net/dev'
+```sh
+for sample in 1 2; do
+  date -u +%s
+  cat /proc/net/dev
+  cat /proc/diskstats
+  if [ "$sample" = 1 ]; then sleep 30; fi
+done
 ```
 
-`/host/proc/net` follows `self/net` and may describe Sentinel's container network.
-The collector uses `/host/proc/1/net/dev` and `/host/proc/1/net/tcp{,6}` instead.
-The PID 1 paths must be readable; missing host data is reported as unavailable.
-Process ownership of listening ports may remain unknown when FD permissions
-prevent attribution. Native installations without `HOST_PROC` use OS readers.
+| Alan | Karşılaştırma |
+|---|---|
+| CPU ve yük | Host toplam CPU yüzdesini ve 1, 5, 15 dakikalık yük ortalamalarını ayrı kaydet. CPU için ilk örneği referans alma. |
+| RAM | [gopsutil v3.24.5](https://github.com/shirou/gopsutil/blob/v3.24.5/mem/mem_linux.go#L316-L327) Linux'ta toplamdan boş bellek, Buffers, Cached ve SReclaimable değerlerini çıkarır. [free](https://man7.org/linux/man-pages/man1/free.1.html) toplamdan kullanılabilir belleği çıkarır. Aynı birime çevirerek iki hesabı da kaydet. |
+| Swap | Toplam ve boş alan farkını, yüzdeyi ve swap tanımlı olup olmadığını ayır. |
+| Ağ | `NETWORK_INTERFACES` kapsamındaki RX ve TX bayt farklarını saniyeye böl. Liste boşsa bridge, veth ve loopback dahil olabilir. |
+| Disk I/O | [Sayaçlardaki](https://github.com/shirou/gopsutil/blob/v3.24.5/disk/disk_linux.go#L372-L442) okunan ve yazılan sektör farklarını ayrı ayrı 512 ile çarp ve saniyeye böl. Fiziksel disk, bölüm ve LVM değerlerini ayrı tut. |
+| Kesinti | Sayaç gerilediyse, aygıt değiştiyse veya okumalardan biri geçersizse o aralıktan hız çıkarma. |
 
-Expect small timing differences: the tools do not sample at exactly the same
-instant. Confirm that network interface selection matches
-`NETWORK_INTERFACES`; otherwise bridges, loopback and veth devices may be
-included.
+### Ağ alanı ve diskler
 
-The Storage panel lists disk-backed mounts separately (including `/boot` and
-`/boot/efi`). Compare device, mountpoint, size, used and available bytes against
-`df -B1`; the UI formats binary units with decimal places. Usage is calculated
-from used / (used + available), so reserved filesystem blocks do not count as
-available. `df` rounds its percentage to a whole number.
+Mevcut Compose kurulumunda izin varsa aşağıdaki okumaları yap. Container içinde
+`/host/proc/net` çağıranın ağ alanını gösterebilir. [Toplayıcı](../internal/monitor/host_network.go)
+host PID 1 altındaki `net/dev`, `net/tcp` ve varsa `net/tcp6` tablolarını kullanır.
+Erişim kaybında container verisine geçmemeli. Dosya tanımlayıcılarına erişim
+yoksa dinleyen portun sahibi belirlenemeyebilir.
 
-For Compose, verify the mounted block disk is visible at the mapped path:
-
-```bash
-docker compose exec sentinel df -B1 /host/root /host/root/mnt/block
+```sh
+docker compose exec -T sentinel sh -c 'readlink /host/proc/net; cat /host/proc/1/net/dev; cat /host/proc/net/dev'
+docker compose exec -T sentinel df -B1 /host/root
+if mountpoint -q /mnt/block; then docker compose exec -T sentinel df -B1 /host/root/mnt/block; fi
 ```
 
-Discovery reads `/host/proc/1/mountinfo` and checks the mapped path's device ID
-before reading usage. An inaccessible/mismatched disk must show Unavailable,
-while other disks remain visible. If a disk was mounted after the container was
-created, recreate Sentinel to refresh its bind mounts. Unmounting a disk should
-remove its row on the next collection; stale samples must hide capacity values.
-The existing root disk history and disk alert rules remain scoped to `/`.
+[Disk keşfi](../internal/monitor/filesystems_linux.go) host PID 1'in
+`mountinfo` kaydını kullanır ve eşlenen aygıt kimliğini denetler. `/`, ek
+diskler ve varsa `/boot`, `/boot/efi` için cihaz, bağlama noktası, toplam,
+kullanılan ve kullanılabilir baytları karşılaştır. Kullanım oranı
+`kullanılan / (kullanılan + kullanılabilir)` şeklindedir. Ayrılmış bloklar ve
+`df` yuvarlaması fark yaratabilir. Eşleşmeyen diskin kapasitesi gizlenmeli.
+Panel geçmişi kök diske aittir. [Telegram ek diskleri de değerlendirir](assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı).
 
-## Container telemetry comparison
+## Container ölçümleri
 
-With container metrics explicitly enabled:
+Yalnız özellik zaten açıksa çalıştır. Farklı yüklerdeki container'ları aynı
+zaman diliminde karşılaştır. CPU için iki geçerli Sentinel örneği bekle.
 
-```bash
+```sh
 docker stats --no-stream
-docker inspect --format '{{.State.Pid}}' CONTAINER
 ```
 
-Check CPU, working-set memory and PID count for multiple idle and busy
-containers. Docker network figures and Sentinel network figures are cumulative
-RX/TX counters; `docker stats` formats the same counters for display.
+- [Docker stats](https://docs.docker.com/reference/cli/docker/container/stats/)
+  sütunundaki `PIDS` süreç ve iş parçacıklarını kapsar. `docker inspect` içindeki
+  `.State.Pid` yalnız ana sürecin kimliğidir.
+- Docker CLI bellek hesabında cgroup v1 için `total_inactive_file`, v2 için
+  `inactive_file` kullanır. [Sentinel'in alan seçimini](container-metrics.md#ölçümlerin-anlamı)
+  ve bellek sınırını kaydet. CPU pencereleri farklıysa bunu belirt. Ağ
+  değerlerini birikimli sayaç olarak karşılaştır.
 
-Finally validate login, refresh, password change, logout, container API failure,
-and service restart through the real HTTPS reverse proxy. Record the host OS,
-kernel, cgroup version, Docker version and validation date with the result.
+## Karşılaştırma kaydı
 
-## Regression checks included in the repository
+Her tur için tabloyu kopyala. Koşulları ve turu belirt. Ham çıktıları, çerezleri,
+IP adreslerini ve özel tanımlayıcıları paylaşma. Temizlenmiş kaydı panoya bağla.
 
-`go test -race ./...` covers stopped container visibility, partial Docker stats,
-the 64-container stats budget, partial metric persistence/baselines, independent
-alert evaluation, failed history writes, stale host samples, system-details
-caching, and host-network fixtures. `node --test tests/dashboard.test.cjs` checks
-stale/empty/partial dashboard states and missing-value chart gaps.
+| Kontrol | Referans ve zaman aralığı | Sentinel | Fark, açıklama veya engel |
+|---|---|---|---|
+| CPU ve yük ortalamaları | | | |
+| RAM ve swap | | | |
+| Disk kapasitesi ve kullanılabilir alan | | | |
+| Disk okuma ve yazma B/s | | | |
+| Ağ RX/TX B/s | | | |
+| Container CPU, RAM, PIDS ve cgroup | | | |
+| Sağlık, kısmi ölçümler ve etkin özellikler | | | |
 
-On 2026-09-06 these checks were exercised locally on macOS arm64 and in a Linux
-arm64 Go 1.25.12 container. The Linux run also enabled
-`SENTINEL_LINUX_TEST=1` with `--pid host` and a separate container network to
-verify that the actual collector distinguishes host and container interfaces.
-These are local validation results; the live server still needs the comparisons
-above after deployment.
+## İzole doğrulama
+
+Giriş, parola değişimi, çıkış, Docker API kesintisi, disk ekleme veya çıkarma
+ve yeniden başlatma senaryolarını yalnız geçici verilerle ayrı ortamda sına.
+[Testler](../internal/monitor/collector_test.go) kısmi kayıt ve yazma hatalarını,
+[panel testleri](../tests/dashboard.test.cjs) eski ve eksik verileri kapsar.
+6 Eylül 2026 tarihli önceki yerel kayıtta macOS arm64 ve Linux arm64 üzerinde
+Go 1.25.12 ile kontroller yapılmıştı. Linux ağ testi için `SENTINEL_LINUX_TEST=1`,
+host PID alanı ve ayrı container ağı kullanılmıştı. Bu sonuçlar üretim
+sunucusundaki güncel erişimleri doğrulamaz.

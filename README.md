@@ -9,6 +9,9 @@ gözetimi ve Telegram bildirimleri isteğe bağlıdır.
 [Telegram](docs/telegram.md) ·
 [English](docs/README.en.md)
 
+**Mevcut kurulum için** [Üretim değerlendirmesi](docs/assessment.md) ·
+[Görev panosu](KANBAN.md) · [Sorun giderme](#sorun-giderme)
+
 ## Quick start: kendi Linux sunucuna kurulum
 
 Bu adımlar repodaki Docker Compose kurulumu içindir. Linux sunucunda **Docker
@@ -23,7 +26,7 @@ Compose sunucunun `8000` portunu dışarı açmaz. Proxy, Sentinel ile aynı
 ```sh
 git clone https://github.com/slymanmrcan/sentinel.git
 cd sentinel
-cp .env.example .env
+test -f .env || cp .env.example .env
 chmod 600 .env
 ```
 
@@ -53,18 +56,18 @@ TRUST_PROXY_HEADERS=false
 72 byte olmalıdır. Tek tırnak `.env` içindeki `$` ve `#` gibi karakterlerin
 olduğu gibi okunmasını sağlar; parolan tek tırnak içeriyorsa uygun şekilde kaçır.
 
-**Nginx Proxy Manager:** Sentinel'e erişim yalnızca güvenilir proxy/ağ
-istemcileriyle sınırlıysa `TRUST_PROXY_HEADERS=true` kullan. Böylece giriş
-limitleri ziyaretçinin IP'sine uygulanır. NPM önünde Cloudflare/CDN varsa gerçek
-IP ayarlarını da doğrula. Ayrıntılar: [proxy ayarları](docs/configuration.md#https-ve-proxy).
+**Nginx Proxy Manager** kullanıyorsan önce doğrudan erişimin güvenilir proxy
+ile sınırlı olduğunu ve [iletilen başlıkları](docs/configuration.md#https-ve-proxy)
+doğrula. Ancak bu koşullarda `TRUST_PROXY_HEADERS=true` kullan. NPM önünde
+Cloudflare veya başka bir proxy varsa gerçek istemci IP'sini ayrıca kontrol et.
 
 İlk kurulumda Telegram ve container ölçümlerini kapalı, `SYSTEMD_UNITS` değerini
 boş bırakabilirsin. `PORT`, `DB_PATH` ve host mount yollarını Compose zaten ayarlar.
 
 > Mevcut Compose, özellik kapalı olsa da `docker.sock` bağlar. Bu socket host
 > üzerinde yüksek yetki verir; salt okunur mount bu yetkiyi kısıtlamaz.
-> Kısıtlı Docker API proxy'si kullanacaksan socket mount'unu kaldır.
-> [Container rehberi](docs/container-metrics.md)
+> Kısıtlı Docker API proxy’sine geçerken doğrudan socket bağlantısını kaldır
+> ve host kökü üzerinden erişimi de kontrol et. [Yetki değerlendirmesi](docs/assessment.md#s01-docker-ve-host-yetkileri)
 
 ### 3. Başlat ve HTTPS adresini bağla
 
@@ -101,6 +104,16 @@ docker compose exec sentinel /app/sentinel healthcheck
 tekrar dene. Başarılı healthcheck çıkış kodu `0` döndürür. Kalıcı ölçüm veya
 veritabanı sorunu varsa logları kontrol et.
 
+## Sorun giderme
+
+| Belirti | İlk kontrol |
+|---|---|
+| Panel açılıyor ama veriler eski | Son ölçüm zamanına bak. 90 saniyeyi geçtiyse servis loglarında ölçüm ve DuckDB hatalarını kontrol et. [Sağlık kontrolü](docs/reference.md#sağlık-kontrolü) |
+| Tek kullanıcı hata yaptıktan sonra herkes girişte 429 alıyor | `Retry-After` süresini ve [proxy IP ayarlarını](docs/configuration.md#https-ve-proxy) kontrol et. |
+| CPU kartındaki zirve grafikte görünmüyor | Seçili aralığı yeniden yükle. [Canlı grafik sorunu](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) aynı dakikadaki ikinci ölçümü gizleyebilir. |
+| Ağ veya disk hızı beklenenden yüksek | [Linux karşılaştırmasında](docs/linux-validation.md) aynı süreyi, ağ arayüzünü ve disk katmanını kullan. |
+| Telegram sessiz | Panelde son teslimat, depolama hatası ve bekleyen mesajlara bak. [Alarm koşullarını](docs/telegram.md#alarm-ve-toparlanma) kontrol et. |
+
 ## Güncelleme ve günlük kullanım
 
 | İşlem | Komut |
@@ -122,17 +135,23 @@ boşalt ve container'ı yeniden oluştur. Kurtarma için tekrar doldurabilirsin.
 
 ## Yerelde denemek / geliştirmek
 
-Go `1.25.12` veya daha yeni bir sürüm, CGO için C/C++ toolchain ve testler için
-Node.js gerekir. İlk kurulumda:
+[go.mod](go.mod) en az Go `1.25.12` ister. Geliştirmede
+[desteklenen güncel bir Go sürümü](https://go.dev/doc/devel/release) kullan.
+CGO için C/C++ araçları ve panel testleri için Node.js gerekir.
+
+Aşağıdaki adımları yalnızca ayrı bir geliştirme kopyasında, test ayarlarıyla
+uygula. `make run` mevcut veritabanını açıp yönetici parolasını eşitleyebilir.
+[Geliştirme ve doğrulama rehberi](docs/development.md) test kapsamını ve
+görev akışını açıklar.
 
 ```sh
-cp .env.example .env
+test -f .env || cp .env.example .env
 # ADMIN_PASSWORD değerini değiştir; yerel HTTP için AUTH_COOKIE_SECURE=false bırak.
 make run
 ```
 
 Panel: `http://localhost:8000`. Bu çalıştırma ortamındaki makineyi izler;
-Linux host ölçümlerini gerçek sunucuda ayrıca doğrula.
+Linux host ölçümlerini [salt okunur kontrollerle](docs/linux-validation.md) ayrıca doğrula.
 
 ```sh
 make test
