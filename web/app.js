@@ -1286,6 +1286,9 @@ function formatBytes(value) {
 }
 
 function formatRate(value) {
+    if (value > 0 && value < 1) {
+        return value < 0.01 ? '<0.01 B/s' : `${Math.round(value * 100) / 100} B/s`;
+    }
     return `${formatBytes(value)}/s`;
 }
 

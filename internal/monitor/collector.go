@@ -334,11 +334,7 @@ func firstFloat(values []float64) float64 {
 }
 
 func (c *Collector) sampleThroughput(metric *store.Metric) {
-	var current ioSample
-	if counters, err := c.networkCounters(); err == nil {
-		current.network = selectedNetworkCounters(counters, c.cfg.NetworkInterfaces)
-	}
-	current.disks = c.diskCounters()
+	current := ioSample{network: c.networkBytes(), disks: c.diskCounters()}
 
 	c.throughputMu.Lock()
 	current.at = time.Now()

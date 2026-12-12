@@ -9,8 +9,8 @@ import (
 	"github.com/shirou/gopsutil/v3/disk"
 )
 
-// On Linux, /sys/block lists whole disks, and the device link distinguishes
-// hardware-backed devices (including VM disks) from software layers.
+// The Linux sysfs device link distinguishes hardware-backed devices
+// (including VM disks and NICs) from software layers.
 func (c *Collector) hardwareDevices(class string) ([]string, error) {
 	if runtime.GOOS != "linux" {
 		return nil, nil // Preserve the platform's unfiltered gopsutil counters.
@@ -43,6 +43,7 @@ func (c *Collector) hardwareDevices(class string) ([]string, error) {
 }
 
 func (c *Collector) diskCounters() byteCounters {
+	// /sys/block lists whole disks, not their partitions.
 	names, err := c.hardwareDevices("block")
 	if err != nil {
 		return nil
@@ -56,4 +57,19 @@ func (c *Collector) diskCounters() byteCounters {
 		result[name] = [2]uint64{counter.ReadBytes, counter.WriteBytes}
 	}
 	return result
+}
+
+func (c *Collector) networkBytes() byteCounters {
+	counters, err := c.networkCounters()
+	if err != nil {
+		return nil
+	}
+	names := c.cfg.NetworkInterfaces
+	if len(names) == 0 {
+		names, err = c.hardwareDevices("class/net")
+		if err != nil {
+			return nil
+		}
+	}
+	return selectedNetworkCounters(counters, names)
 }

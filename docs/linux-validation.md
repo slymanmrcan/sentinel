@@ -76,7 +76,7 @@ farkları toplamından idle ve iowait farklarını çıkar, toplam farka böl ve
 | CPU ve yük | Host toplam CPU yüzdesini ve 1, 5, 15 dakikalık yük ortalamalarını ayrı kaydet. CPU için ilk örneği referans alma. |
 | RAM | [gopsutil v3.24.5](https://github.com/shirou/gopsutil/blob/v3.24.5/mem/mem_linux.go#L316-L327) Linux'ta toplamdan boş bellek, Buffers, Cached ve SReclaimable değerlerini çıkarır. [free](https://man7.org/linux/man-pages/man1/free.1.html) toplamdan kullanılabilir belleği çıkarır. Aynı birime çevirerek iki hesabı da kaydet. |
 | Swap | Toplam ve boş alan farkını, yüzdeyi ve swap tanımlı olup olmadığını ayır. |
-| Ağ | `NETWORK_INTERFACES` kapsamındaki RX ve TX bayt farklarını saniyeye böl. Liste boşsa bridge, veth ve loopback dahil olabilir. |
+| Ağ | `NETWORK_INTERFACES` kapsamındaki RX ve TX bayt farklarını saniyeye böl. Liste boşsa S08 sonrasında yalnız `/sys/class/net/<ad>/device` bağlantılı kartları say. S08 öncesi toplamı ayrıca sakla. |
 | Disk I/O | [Sayaçlardaki](https://github.com/shirou/gopsutil/blob/v3.24.5/disk/disk_linux.go#L372-L442) okunan ve yazılan sektör farklarını ayrı ayrı 512 ile çarp ve saniyeye böl. Fiziksel disk, bölüm ve LVM değerlerini ayrı tut. |
 | Kesinti | Sayaç gerilediyse, aygıt değiştiyse veya okumalardan biri geçersizse o aralıktan hız çıkarma. |
 

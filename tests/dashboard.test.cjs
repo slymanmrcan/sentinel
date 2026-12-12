@@ -45,6 +45,14 @@ test('missing rates leave totals visible and a gap in the chart', () => {
     assert.equal(d.element('diskReadValue').textContent, '0 B/s');
 });
 
+test('disk and network rates keep fractions below one byte per second', () => {
+    const d = dashboard();
+    for (const [rate, text] of [[0, '0 B/s'], [0.001, '<0.01 B/s'], [0.5, '0.5 B/s'],
+        [1, '1 B/s'], [1024, '1 KB/s'], [1048576, '1.00 MB/s']]) {
+        assert.equal(d.run(`formatRate(${rate})`), text);
+    }
+});
+
 test('an empty Docker inventory is not proof all workloads are healthy', () => {
     const d = dashboard();
     d.run(`renderContainers({enabled:true,available:true,collected_at:new Date().toISOString(),containers:[]});`);

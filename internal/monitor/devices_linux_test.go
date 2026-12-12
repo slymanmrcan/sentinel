@@ -41,3 +41,36 @@ func TestWholeDiskCounters(t *testing.T) {
 		t.Fatal("missing sysfs must not enable all disk counters")
 	}
 }
+
+func TestHardwareNetworkSelection(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"1/net", "class/net/uplink/device", "class/net/eth1/device", "class/net/veth0", "class/net/docker0", "class/net/lo", "class/net/br-test"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := "header\nheader\n"
+	for _, name := range []string{"uplink", "eth1", "veth0", "docker0", "lo", "br-test"} {
+		data += name + ": 100 0 0 0 0 0 0 0 200 0 0 0 0 0 0 0\n"
+	}
+	if err := os.WriteFile(filepath.Join(root, "1/net/dev"), []byte(data), 0644); err != nil {
+		t.Fatal(err)
+	}
+	c := New(nil, config.Config{HostProc: root, HostSys: root})
+	got := c.networkBytes()
+	if len(got) != 2 || got["uplink"][0] != 100 || got["eth1"][1] != 200 {
+		t.Fatalf("expected only the two hardware NICs, got %v", got)
+	}
+	c.cfg.HostSys = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(c.cfg.HostSys, "class/net/lo"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.networkBytes()) != 0 {
+		t.Fatal("selected virtual interfaces when no hardware NIC was available")
+	}
+	c.cfg.NetworkInterfaces = []string{"br-test", "lo"}
+	got = c.networkBytes()
+	if len(got) != 2 || got["br-test"][0] != 100 || got["lo"][1] != 200 {
+		t.Fatalf("explicit selection was not preserved: %v", got)
+	}
+}

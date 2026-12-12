@@ -196,7 +196,7 @@ ile yarışan bir giriş değişimden sonra geçerli oturum bırakmamalı.
 ### S05 Canlı grafik ve zaman aralığı
 
 **Kod ve yerel deney.** [Canlı ekleme](../web/app.js#L495) yalnız `1h` için
-çalışır. [Dakika etiketi](../web/app.js#L1300) son etiketle aynıysa yeni örnek
+çalışır. [Dakika etiketi](../web/app.js#L1303) son etiketle aynıysa yeni örnek
 atlanır. 360 nokta sınırı geçen süreyi ölçmez. Daha uzun aralıklar ilk yüklemede
 ve aralık seçiminde [geçmişi okur](../web/app.js#L384).
 
@@ -213,7 +213,7 @@ yenileme ve eksik değer davranışını ayrı doğrula.
 
 ### S07 Sayaç kesintisi ve hız hesabı
 
-**Çözüm.** [Hız hesabı](../internal/monitor/collector.go#L351) her arayüz ve
+**Çözüm.** [Hız hesabı](../internal/monitor/collector.go#L347) her arayüz ve
 disk için ardışık sayaçları ayrı karşılaştırır. Böylece bir cihazdaki artış
 diğerinin sıfırlanmasını gizlemez. Eksik kaynak diğer kaynağın hızını bozmaz.
 [Toplayıcı testleri](../internal/monitor/collector_test.go) ilk okuma,
@@ -243,14 +243,18 @@ durumunda filtresiz toplam kullanılmaz. Üretim karşılaştırması S09'da aç
 
 ### S08 Ağ kapsamı ve düşük hızlar
 
-**Kod ve yerel deney.** [Arayüz listesi](../internal/monitor/collector.go#L386)
-boşsa tüm sayaçlar toplanır. Docker bridge, veth ve loopback aynı trafiği
-birden çok kez yansıtabilir. [formatRate](../web/app.js#L1288) ağ ve disk için
-ortaktır. `0.5` girdisi negatif birim indeksi nedeniyle `512 undefined/s` üretti.
+**Karar.** Linux'ta [otomatik seçim](../internal/monitor/devices.go)
+donanıma bağlı tüm kartları sayar. Docker bridge, veth ve loopback
+varsayılan toplamı artırmaz. Açıkça belirtilen `NETWORK_INTERFACES`
+listesi sanal arayüzler dahil önceliklidir. Uygun kart yoksa ağ verisi
+kullanılamaz. [Hız gösterimi](../web/app.js#L1288) 1 B/s altındaki
+değerlerde `undefined/s` yerine kesirli değer veya `<0.01 B/s` gösterir.
 
-**Karar ve kabul.** Fiziksel ve sanal arayüz kapsamını belirle. Kullanıcının
-`NETWORK_INTERFACES` seçimini koru. Aynı aralıktaki RX/TX farklarını S09 ile
-karşılaştır. Sıfır, 1 B/s altı ve birim geçişlerini ağ ve disk için sına.
+**Doğrulama.** Linux arm64 testinde iki kart, sanal arayüzler, boş donanım
+seçimi ve elle seçim sınandı. [Panel testleri](../tests/dashboard.test.cjs)
+sıfır, düşük hız ve birim geçişlerini kapsıyor. S09'daki iki aralığın ve
+tam dakikanın sayaç farkları yerelde yeniden işlendi. Ana kart ve iki disk
+için hesaplanan hızlar referansla eşleşti. Sunucuda yeni sürüm çalıştırılmadı.
 
 ## Alarm güvenilirliği
 
@@ -286,7 +290,7 @@ sayılmalı. Dakikalık tarama, iki dakikalık pencere, 201 kayıt, en çok 200 
 ### S13 Veritabanı kesintisi ve bildirimler
 
 **Kod.** [Alarm değerlendirmesi](../internal/monitor/collector.go#L217) ölçüm
-yazımından önce yapılır. [Kural okuması](../internal/monitor/collector.go#L472)
+yazımından önce yapılır. [Kural okuması](../internal/monitor/collector.go#L468)
 başarısızsa gözlemci çağrılmaz. [Bildirim koordinatörü](../internal/notify/engine.go#L358)
 kuyruğu ve gönderim denemesini aynı DuckDB'ye kaydetmeden yeni isteği başlatmaz.
 [Ölçüm yazma testi](../internal/monitor/collector_test.go) diğer tabloları
@@ -321,7 +325,8 @@ veya bağlantı sayısını değiştirme.
 **Yerel deney.** [Panel](../web/app.js#L211) güncel örnekte `unavailable: ["host"]`
 ve eksik `uptime` için `0d 0h 0m` gösterdi. Üç dakika eski bir örnekte genel
 durum eski olarak işaretlense de çalışma süresi ve süreç sayısı görünür kaldı.
-Yük, ağ ve disk I/O çubukları da eski değerlerle doldu.
+İlk deneyde yük, ağ ve disk I/O çubukları da eski değerlerle doldu.
+S07 ağ ve disk I/O çubuklarını geçersiz örneklerde sıfırlar.
 
 **Kabul.** Panel testlerinde eksik, eski, geçerli sıfır ve yeniden güncel
 örnekleri ayır. Metin ve çubuklar aynı geçerlilik durumunu yansıtmalı. Bu kart

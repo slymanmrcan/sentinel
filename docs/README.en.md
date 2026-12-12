@@ -152,6 +152,8 @@ read-only and exposes no service-control endpoint.
 
 The network card shows live inbound/outbound throughput and the inbound,
 outbound, and combined byte counters accumulated since the respective interface counters were last reset.
-By default, these can include bridge, veth, and loopback traffic. Use
-`NETWORK_INTERFACES` to select interfaces. These totals cannot establish ISP
-billing usage.
+Linux defaults to hardware-backed interfaces. Set `NETWORK_INTERFACES` to
+select specific interfaces, including virtual ones. If Linux cannot find
+any hardware-backed interface and the list is empty, network data is unavailable.
+Other platforms still default to all interfaces. Linux disk throughput counts
+hardware-backed whole disks once, excluding partitions and software layers.

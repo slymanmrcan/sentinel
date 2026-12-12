@@ -135,9 +135,10 @@ Uygun disk bulunamazsa hız boş kalır. Bağlama noktalarının kapasitesi ayr�
 ölçülür. Önceki sürümün kaydettiği hızlar değişmez.
 
 Ağ kartı alış ve gönderim hızlarıyla arayüzlerin birikimli bayt sayaçlarını
-gösterir. Sayaçlar arayüz yeniden oluşturulduğunda sıfırlanabilir. Varsayılan
-toplama bridge, veth ve loopback dahil olabilir. Kapsamı `NETWORK_INTERFACES`
-ile sınırlandırabilirsin. Bu toplamlar internet faturası ölçümü için uygun değildir.
+gösterir. Sayaçlar arayüz yeniden oluşturulduğunda sıfırlanabilir. Linux'ta
+otomatik seçim donanıma bağlı ağ kartlarını toplar. [NETWORK_INTERFACES](configuration.md)
+doluysa yalnız seçilen arayüzler kullanılır. Kapsam değiştiğinde birikimli
+toplamlar değişebilir. Bu toplamlar internet faturası ölçümü için uygun değildir.
 [Kesintiler hız hesabını etkileyebilir](assessment.md#s07-sayaç-kesintisi-ve-hız-hesabı).
 
 `HOST_PROC` ayarlandığında ağ sayaçları ve dinleyen TCP portları host PID 1

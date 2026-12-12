@@ -58,7 +58,7 @@ Eski kurulumlarda `ADMIN_EMAIL` ve `AUTH_USER`, `ADMIN_LOGIN` boşsa;
 | `HOST_PROC` | boş | Compose: `/host/proc`. Host PID 1 ağ sayaçları ve disk keşfi için kullanılır. |
 | `HOST_SYS` | boş | Compose: `/host/sys`. |
 | `HOST_ROOT` | boş | Compose: `/host/root`. Host disk kapasitesi ve systemd/journal erişimi. |
-| `NETWORK_INTERFACES` | boş | Boşsa tüm arayüzler toplanır. Belirli arayüzler için ör. `eth0,ens3`; gerçek isimleri hostta `ip -br link` ile bul. |
+| `NETWORK_INTERFACES` | boş | Linux'ta boşsa donanıma bağlı ağ kartları seçilir. Doluysa yalnız belirtilen arayüzler ölçülür. Örnek olarak `eth0,ens3` kullanılabilir. Gerçek isimleri hostta `ip -br link` ile bul. |
 | `CONTAINER_METRICS_ENABLED` | `false` | Docker container ölçümlerini açar. |
 | `CONTAINER_COLLECTION_INTERVAL` | `30s` | `15s`, `30s`, `45s`, `1m`, `2m`. Panelde kaydedilen seçim restart sonrası bu başlangıç değerinin önüne geçer. |
 | `CONTAINER_API_URL` | boş | Korumalı HTTP(S) Docker API proxy adresi. Boşsa Unix socket kullanılır. URL içinde kullanıcı/parola, query veya fragment kabul edilmez. |
@@ -66,8 +66,11 @@ Eski kurulumlarda `ADMIN_EMAIL` ve `AUTH_USER`, `ADMIN_LOGIN` boşsa;
 | `SYSTEMD_UNITS` | boş | En fazla 20 `.service` adı; ör. `fail2ban.service,ssh.service`. Sunucudaki gerçek unit adlarını seç. |
 | `SYSTEMD_LOG_LINES` | `8` | Servis başına son journal satırları; `1`–`50`. |
 
-Ağ sayaçları bridge, veth ve loopback trafiğini de içerebilir; ISP faturası ölçümü
-değildir. Seçilen bir ağ arayüzü bulunamazsa ölçüm kullanılamıyor olarak gösterilir.
+Linux'ta otomatik seçim `/sys/class/net` altında `device` bağlantısı arar.
+Docker bridge, veth ve loopback varsayılan kapsamın dışında kalır. Yalnız
+sanal arayüzleri olan sistemlerde listeyi açıkça belirt. Otomatik seçim
+sonuç vermezse veya listedeki bir arayüz eksikse ağ verisi kullanılamaz.
+Diğer işletim sistemlerinde boş liste tüm arayüzleri kapsar.
 
 Compose varsayılan olarak `docker.sock` bağlar. Container ölçümleri kapalı olsa da
 mount devam eder; `:ro` Docker API yetkilerini kısıtlamaz. Kısıtlı API proxy'sine

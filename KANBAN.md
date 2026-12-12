@@ -24,8 +24,8 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 | **2. aşama** | **Ölçüm doğruluğu** | | | | | |
 | 7 | [S05 · Canlı grafik örnekleri ve zaman penceresi](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) | P1 | Panel | Sırada | Dört zaman aralığı | — |
 | 8 | [S07 · Sayaç kesintileri ve sahte hız sıçramaları](docs/assessment.md#s07-sayaç-kesintisi-ve-hız-hesabı) | P1 | Ölçüm | Tamamlandı | Hız ve toplam geçerliliği | `ffea1d0` · İlk okuma, kesinti, toparlanma, geçmiş ve panel testleri geçti |
-| 9 | [S06 · Disk I/O çift sayımı](docs/assessment.md#s06-disk-trafiğinde-çift-sayım) | P1 | Ölçüm | Tamamlandı | S07 ve ana diskler | Linux arm64 testinde iki disk birer kez sayıldı |
-| 10 | [S08 · Ağ arayüzleri ve düşük hızlar](docs/assessment.md#s08-ağ-kapsamı-ve-düşük-hızlar) | P1 | Ölçüm ve panel | Karar bekliyor | S07 ve arayüz kapsamı | — |
+| 9 | [S06 · Disk I/O çift sayımı](docs/assessment.md#s06-disk-trafiğinde-çift-sayım) | P1 | Ölçüm | Tamamlandı | S07 ve ana diskler | `856d8f2` · Linux arm64 testinde iki disk birer kez sayıldı |
+| 10 | [S08 · Ağ arayüzleri ve düşük hızlar](docs/assessment.md#s08-ağ-kapsamı-ve-düşük-hızlar) | P1 | Ölçüm ve panel | Tamamlandı | S07 ve donanım kartları | Linux otomatik ve elle seçim, düşük hız ve S09 sayaç testleri geçti |
 | **3. aşama** | **Alarm güvenilirliği** | | | | | |
 | 11 | [S11 · Ek disk alarmlarının bağımsızlığı](docs/assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı) | P1 | Alarm | Sırada | Kök ve ek disk senaryoları | — |
 | 12 | [S10 · SSH journal ve systemd uyumu](docs/assessment.md#s10-ssh-journal-takibi) | P1 | Uyumluluk | Sırada | S09 sonrası koşullu öncelik | — |
