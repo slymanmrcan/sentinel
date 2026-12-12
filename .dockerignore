@@ -8,6 +8,7 @@ sentinel
 *.db
 *.db.wal
 data/
+docs/s09.local.md
 
 .DS_Store
 .idea/

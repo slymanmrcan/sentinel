@@ -9,6 +9,9 @@ bin/
 # Local Docker Data Volume
 /data/
 
+# Local production measurements
+/docs/s09.local.md
+
 # OS files
 .DS_Store
 

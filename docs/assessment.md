@@ -2,8 +2,8 @@
 
 **12 Aralık 2026 · Kaynak sürümü `58bb7c8`** · [Görev panosu](../KANBAN.md) · [Geliştirme rehberi](development.md)
 
-Bu inceleme depo kodunu, testleri ve örnek dağıtımı kapsar. Çalışan imaj, sunucu
-ölçümleri, proxy zinciri, SSH ayarı ve harici izleme doğrulanmadı. İş sırası,
+İlk inceleme depo kodunu, testleri ve örnek dağıtımı kapsar. S09 için operatör
+ölçümleri eklendi. Çalışan imaj, proxy zinciri ve harici izleme doğrulanmadı. İş sırası,
 öncelik ve durum için [panoyu](../KANBAN.md) kullan.
 
 **Kod** kaynakta izlenen davranışı, **yerel deney** örnek girdilerle tekrarlanan
@@ -91,11 +91,22 @@ Docker sayaçlarını kullanıyor. Araçlar örnekleme penceresi ve önbellek he
 farklılaşabilir. [Linux ağ testi](../internal/monitor/host_network_test.go)
 özel koşullarda çalışıyor. Yerel testler mevcut sunucu için referans sağlamıyor.
 
-**İlk kayıt · 12 Aralık 2026 · Engellendi.** Üretimdeki Sentinel'e ait SSH
-hedefi ve panel oturumu doğrulanmadı. Sunucuya bağlantı kurulmadı. Çalışan
-imaj, iki tam ölçüm aralığına ait host ve panel değerleri, etkin container
-aralığı ve SSH takibinin durumu henüz bilinmiyor. [Salt okunur adımları](linux-validation.md)
-mevcut imaj değişmeden uygula. S02 için derlenen yerel test imajını referans alma.
+**İlk kayıt · 12 Aralık 2026 · Kısmi.** Operatörün gönderdiği üç sayaç
+okumasından iki aralığın CPU, yük, disk ve ağ değerleri çıkarıldı. RAM, swap,
+disk doluluğu ve Docker istatistikleri tek seferlik ölçümler. SSH takip ayarı
+kontrol edildi. S10'un öne alınması gerekmiyor. Sayısal özet yalnız yerel
+`docs/s09.local.md` dosyasında tutuluyor. Sunucuya doğrudan bağlanılmadı.
+
+**Kapsam farkı.** Her iki aralıkta disk ve bölüm yazma farkları eşleşti.
+Toplamları [S06](#s06-disk-trafiğinde-çift-sayım) için çift sayımı gösteriyor.
+[S08](#s08-ağ-kapsamı-ve-düşük-hızlar) için tüm arayüzlerin toplamı ana
+arayüzden yüksek. Sayaçlar tek başına aynı paketin kaç kez sayıldığını göstermez.
+
+**Eksik karşılaştırma.** [Aynı zaman aralığında](linux-validation.md)
+panel ve host değerleri, iki geçerli container örneği, etkin toplama aralığı,
+çalışan imaj ve sağlık durumu hâlâ gerekli. Tek Docker okumasından CPU
+sapması, `free` çıktısından tek başına gopsutil bellek değeri çıkarılamaz.
+Tekrar ölçümü operatör yapar. Eski ve yeni aralıkları eşleştirme.
 
 **İlk kayıt için kabul.** [Kontrol listesini](linux-validation.md) S01 öncesinde
 mevcut kurulumda uygula. CPU, RAM, swap, yük
