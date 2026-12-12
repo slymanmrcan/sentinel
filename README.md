@@ -135,7 +135,7 @@ boşalt ve container'ı yeniden oluştur. Kurtarma için tekrar doldurabilirsin.
 
 ## Yerelde denemek / geliştirmek
 
-[go.mod](go.mod) en az Go `1.25.12` ister. Geliştirmede
+[go.mod](go.mod) en az Go `1.27.5` ister. Geliştirmede
 [desteklenen güncel bir Go sürümü](https://go.dev/doc/devel/release) kullan.
 CGO için C/C++ araçları ve panel testleri için Node.js gerekir.
 

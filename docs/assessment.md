@@ -14,11 +14,67 @@ bölümü görevin sonunda aranacak kanıtı tanımlar.
 
 ### S02 Go sürümü ve güvenlik taraması
 
-**Kod.** [go.mod](../go.mod) minimum Go sürümünü `1.25.12` olarak bildiriyor.
-[Dockerfile](../Dockerfile) derlemede `golang:1.25.12-bookworm`, Linux ve
-`CGO_ENABLED=1` kullanıyor. [CI](../.github/workflows/ci.yml) Go seçimi için
-`go.mod` dosyasını okuyor. [Önceki tarama](telegram-validation.md) macOS arm64
-ve Go 1.26.5 ile yapılmış. Bu sonuçlardan çalışan imajdaki açık sayısı çıkarılamaz.
+**Karar · 12 Aralık 2026.** Go 1.25 serisinin desteği sona erdi.
+[Resmî sürüm geçmişine](https://go.dev/doc/devel/release) göre desteklenen
+1.26 ve 1.27 serilerinin 8 Aralık yamaları 1.26.12 ve 1.27.5. Yerelde
+kullanılan 1.27 serisinin son yamasını seçtik. Eski derleyiciler yamaları
+içermeyen standart kitaplığı uygulamaya bağladığı için minimumu da yükselttik.
+
+| Ortam | Önce | S02 ile |
+|---|---|---|
+| [Minimum](../go.mod) | 1.25.12 | 1.27.5 |
+| Yerel macOS arm64 | 1.27.3 | Modül içinde `go version` ve derlenen dosyada `go version -m` ile 1.27.5 doğrulandı. Sistem kurulumu değişmedi. |
+| [CI](../.github/workflows/ci.yml) | go.mod üzerinden 1.25.12 | `setup-go` aynı dosyadan 1.27.5 seçer. Uzak CI çalıştırılmadı. |
+| [Docker derleyicisi](../Dockerfile) | golang:1.25.12-bookworm | golang:1.27.5-bookworm, Linux, CGO açık. Çalışma imajının tabanı hâlâ Debian 12. |
+
+**Başlangıç taraması.** `176f387` üzerinde macOS arm64 ile `make vulncheck`
+çalıştırıldı. Ayrıntılar için `go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -show verbose,version ./...`
+kullanıldı. [Go açık veritabanının](https://vuln.go.dev) güncelleme zamanı
+11 Aralık 2026 21:51 UTC. Çağrı izi statik erişimi gösterir. Bu sonuçlar
+üretim imajını veya belirli bir saldırının mümkün olduğunu doğrulamaz.
+
+| Eşleşme | Bulgu | Örnek iz veya kapsam | Çözüm |
+|---|---|---|---|
+| Çağrı | GO-2026-7052 | `app.Run → http.Server.ListenAndServe`, HTTP/2 | Go 1.27.5 |
+| Çağrı | GO-2026-7051 | `getJSON → http.Client.Do`, alan adı işleme | Go 1.27.5 |
+| Çağrı | GO-2026-7049 | `getJSON → http.Client.Do`, HTTPS proxy bağlantı havuzu | Go 1.27.5 |
+| Çağrı | GO-2026-7038 | `getJSON → json.Decoder.Decode`, bellek tüketimi | Go 1.27.5 |
+| Çağrı | GO-2026-6859 | `app.Run → http.Server.ListenAndServe`, HTTP/1 | 1.27.4 düzeltmesi 1.27.5'te var |
+| Paket | GO-2026-7039, GO-2026-7037 | `mime/multipart` ve `net/http`, çağrı izi yok | Go 1.27.5 |
+| Modül | GO-2026-5005, GO-2026-5006, GO-2026-5013–5021, GO-2026-5023, GO-2026-5033, GO-2026-6303, GO-2026-6354, GO-2026-6355 | `x/crypto/ssh` ve alt paketleri kullanılmıyor | x/crypto v0.59.0 |
+| Modül | [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932) | `x/crypto/openpgp` kullanılmıyor | x/crypto v0.59.0 |
+| Modül | [GO-2026-5024](https://pkg.go.dev/vuln/GO-2026-5024) | Yalnız `x/sys/windows` | x/sys v0.50.0 |
+
+`x/crypto` v0.48.0'dan tüm eşleşmeleri kapatan ilk kararlı sürüme yükseldi.
+Sentinel [bcrypt](../internal/auth/auth.go) kullanıyor. `x/sys` v0.41.0'dan
+yeni `x/crypto` sürümünün gerektirdiği v0.50.0'a çıktı. [Linux disk ölçümü](../internal/monitor/filesystems_linux.go)
+`unix` paketini doğrudan kullandığı için `go mod tidy` bu modülü doğrudan
+bağımlılıklar arasına taşıdı.
+
+**Yerel doğrulama.** Güncellemeden sonra aynı veritabanıyla `make vulncheck`,
+ayrıntılı tarama ve `cmd/api` içinden `-scan module` sıfır bulgu verdi.
+[Eylül taramasındaki](telegram-validation.md) beş eski kimlik de tekrar çıkmadı.
+`go mod verify`, `go mod tidy -diff`,
+`gofmt -l .`, `make test` (Go ve 11 panel testi), `go test -race -coverprofile=coverage.out ./...`,
+`go vet ./...` ve `make build` geçti. `go-m1cpu` iki C derleyici uyarısı verdi.
+Lint başarısız oldu. [S16](#s16-mevcut-lint-bulguları) başlangıçla karşılaştırmayı içeriyor.
+
+**İzole Linux doğrulaması.** Üretim mimarisi belirtilmediği için yerel Docker
+motorunda arm64 ve emülasyonla amd64 derlendi. Her iki ikilide `go version -m`
+ile Go 1.27.5 ve `CGO_ENABLED=1` doğrulandı. Örnek ayarlar ve `DOCKER_GID=1000`
+ile `docker compose config --quiet` geçti. `docker build -t sentinel:validation .`
+arm64 çalışma imajını üretti. Üretim verileri ve host bağlantıları kullanılmadı.
+
+Her iki mimaride `go test ./...` geçti ve `make vulncheck` sıfır bulgu verdi.
+[Geçici DuckDB testleri](../internal/store/store_test.go)
+ayrıca `-count=1` ile çalıştırıldı. `TestSettingRoundTrip` yazılan değeri
+okudu. `TestSwapBaselineAndAlertRuleAreAvailable` metriklerin ortalamasını
+doğruladı, dosyayı kapatıp açtı ve alarm kurallarını yeniden okudu.
+
+**Dağıtım ve geri dönüş.** DuckDB sürücüsü v2.10504.0 ve bağlayıcıları
+v0.10504.0 korunuyor. Şema ve veri dosyası dönüşümü yok. Düzeltmeler için
+imajın yeniden derlenip dağıtılması gerekir. Önceki imaja dönüş eski Go
+risklerini geri getirir. Üretimde dağıtım veya geri dönüş yapılmadı.
 
 **Kabul.** [Resmî Go sürüm geçmişi](https://go.dev/doc/devel/release) üzerinden
 desteklenen yamalı sürümü doğrula. Minimum sürümü ve yerel, CI, imaj derleyicilerini
@@ -243,6 +299,17 @@ Yük, ağ ve disk I/O çubukları da eski değerlerle doldu.
 örnekleri ayır. Metin ve çubuklar aynı geçerlilik durumunu yansıtmalı. Bu kart
 ilk 14 görevin sırasına eklenmedi.
 
+### S16 Mevcut lint bulguları
+
+**Yerel deney.** Kurulu golangci-lint v2.12.2, Go 1.26 ile derlendiğinden
+Go 1.27 hedefini kabul etmedi. Geçici dizinde Go 1.27.5 ile derlenen v2.16.0,
+`176f387` ve S02 kopyalarında aynı 12 bulguyu üretti. Yedi `Close` sonucu
+denetlenmiyor, üç hata metni büyük harfle başlıyor ve iki yerde kullanımdan
+kaldırılan `cpuTimes.Total()` çağrılıyor.
+
+**Kabul.** İlgili testleri ve ölçüm davranışını koruyarak bulguları gider.
+Go hedefiyle uyumlu `golangci-lint run ./...` ve `make check` geçmeli.
+
 ## Doğrulama kaydı
 
 - Aşama 0'da Go ve JavaScript kaynakları, testler ve dağıtım tanımları incelendi.
@@ -251,6 +318,6 @@ ilk 14 görevin sırasına eklenmedi.
 - Markdown bağlantıları, kart sırası, bağımlılıklar ve kabul ölçütleri kontrol
   edildi. Teknik referanstaki 25 HTTP rotası ve örnek dosyadaki 32 değişken
   ilgili belgelerle eşleşti.
-- Go testleri, derleme, Compose çalıştırması, güvenlik taraması ve üretim
+- Aşama 0'da Go testleri, derleme, Compose çalıştırması, güvenlik taraması ve üretim
   kontrolleri yapılmadı. [Önceki Telegram sonuçları](telegram-validation.md)
   yalnız kendi tarih ve ortamları için geçerlidir.

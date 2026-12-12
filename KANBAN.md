@@ -4,7 +4,7 @@
 
 **Aşama 0 · Hazırlık — Tamamlandı.** Yol haritası, kaynak incelemesi ve çalışma
 süreci belgelendi. [Yerel doğrulama kaydı](docs/assessment.md#doğrulama-kaydı)
-üretim ortamını kapsamıyor. **Sıradaki görev S02.** Henüz uygulama çalışması başlamadı.
+üretim ortamını kapsamıyor. **Aşama 1 · S02 tamamlandı. Sıradaki görev S09.**
 
 ## Uygulama sırası
 
@@ -15,7 +15,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 | Sıra | Görev | Öncelik | Tür | Durum | Bağımlılık veya karar | Sonuç / commit |
 |---:|---|---|---|---|---|---|
 | **1. aşama** | **Güvenlik ve mevcut durum** | | | | | |
-| 1 | [S02 · Go sürümü, bağımlılıklar ve güvenlik taraması](docs/assessment.md#s02-go-sürümü-ve-güvenlik-taraması) | P0 | Güvenlik | Sırada | Hazırlık tamamlandı | — |
+| 1 | [S02 · Go sürümü, bağımlılıklar ve güvenlik taraması](docs/assessment.md#s02-go-sürümü-ve-güvenlik-taraması) | P0 | Güvenlik | Tamamlandı | Hazırlık tamamlandı | Go 1.27.5 · 3 ortamda 0 bulgu · Linux arm64 ve amd64 DuckDB testleri geçti |
 | 2 | [S09 · Linux sunucusu referans ölçümleri](docs/assessment.md#s09-linux-ve-container-karşılaştırması) | P1 | Ölçüm | Sırada | Mevcut imaj ve salt okunur erişim | — |
 | 3 | [S04 · Reverse proxy, istemci IP ve giriş güvenliği](docs/assessment.md#s04-proxy-ve-giriş-kilidi) | P1 | Yapılandırma | Sırada | Gerçek proxy zinciri | — |
 | 4 | [S14 · Bağımsız erişilebilirlik takibi](docs/assessment.md#s14-bağımsız-erişilebilirlik-takibi) | P1 | İşletim | Karar bekliyor | Mevcut izleyici ve bildirim kanalı | — |
@@ -43,6 +43,8 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 
 - [S15 · Eksik ve eski host verilerinin panelde gösterimi](docs/assessment.md#s15-eksik-ve-eski-host-verileri)
   · P1 · Panel · Karar bekliyor · Yerel örnekle doğrulandı. Plan sırası açık.
+- [S16 · Mevcut lint bulguları](docs/assessment.md#s16-mevcut-lint-bulguları)
+  · P2 · Kod kalitesi · Karar bekliyor · S02 öncesi ve sonrası aynı 12 bulgu.
 
 ## Güncelleme kuralı
 
