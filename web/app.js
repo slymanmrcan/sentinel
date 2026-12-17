@@ -7,6 +7,17 @@ const pollingIntervals = {
     events: 30000
 };
 
+// Longer ranges use the server's averages. Reconcile the live hour periodically
+// so a missed poll or a sleeping tab does not leave a permanent gap.
+const chartRanges = {
+    '1h': { hours: 1, refreshMinutes: 5, gapSeconds: 45 },
+    '6h': { hours: 6, refreshMinutes: 1, gapSeconds: 90 },
+    '24h': { hours: 24, refreshMinutes: 5, gapSeconds: 450 },
+    '7d': { hours: 168, refreshMinutes: 30, gapSeconds: 2700 }
+};
+
+const seriesColors = ['#4ee2c0', '#b49aff', '#74b8ff', '#f499bc', '#9cdb71', '#ffc071'];
+
 const listLimits = {
     containers: 10,
     anomalies: 10,
@@ -18,6 +29,10 @@ const state = {
     user: null,
     chart: null,
     chartRange: '1h',
+    history: [],
+    historyRequest: 0,
+    historyDue: 0,
+    liveMetrics: new Map(),
     latestMetric: null,
     logSearchTimer: null,
     containerRefreshTimer: null,
@@ -49,7 +64,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadTelegram()
     ]);
 
-    window.setInterval(loadRealtime, pollingIntervals.realtime);
+    window.setInterval(() => {
+        loadRealtime();
+        refreshHistoryIfDue();
+    }, pollingIntervals.realtime);
     window.setInterval(loadSystemDetails, pollingIntervals.systemDetails);
     window.setInterval(loadSystemServices, pollingIntervals.systemServices);
     window.setInterval(loadAnalysis, pollingIntervals.analysis);
@@ -59,30 +77,48 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function bindUI() {
-    setText('overviewRefreshState', `host metrics · ${formatInterval(pollingIntervals.realtime / 1000)} refresh`);
+    setText('overviewRefreshState', `Refreshes every ${formatInterval(pollingIntervals.realtime / 1000)}`);
     document.querySelectorAll('[data-range]').forEach((button) => {
         button.addEventListener('click', () => {
+            if (state.chartRange === button.dataset.range) return;
             state.chartRange = button.dataset.range;
+            state.history = [];
+            renderHistory();
+            setText('sampleCount', 'Loading history…');
             document.querySelectorAll('[data-range]').forEach((item) => {
                 item.classList.toggle('active', item === button);
+                item.setAttribute('aria-pressed', String(item === button));
             });
             loadHistory();
         });
     });
     document.querySelectorAll('[data-series]').forEach((button) => {
+        button.style.setProperty('--series', seriesColors[button.dataset.series]);
         button.addEventListener('click', () => toggleSeries(button));
     });
 
+    const accountDialog = document.getElementById('accountDialog');
     const menuButton = document.getElementById('menuButton');
-    menuButton.addEventListener('click', () => {
-        const open = document.body.classList.toggle('sidebar-open');
+    const closeMenu = document.getElementById('closeMenu');
+    const mobile = window.matchMedia('(max-width: 900px)');
+    function setMenu(open) {
+        document.body.classList.toggle('sidebar-open', open);
+        document.querySelector('.workspace').inert = open;
         menuButton.setAttribute('aria-expanded', String(open));
+        if (open) closeMenu.focus();
+        else if (mobile.matches) menuButton.focus();
+    }
+    menuButton.addEventListener('click', () => setMenu(true));
+    closeMenu.addEventListener('click', () => setMenu(false));
+    document.getElementById('menuBackdrop').addEventListener('click', () => setMenu(false));
+    mobile.addEventListener('change', () => {
+        if (document.body.classList.contains('sidebar-open')) setMenu(false);
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && document.body.classList.contains('sidebar-open') && !accountDialog.open) setMenu(false);
     });
     document.querySelectorAll('.nav-item').forEach((item) => {
-        item.addEventListener('click', () => {
-            document.body.classList.remove('sidebar-open');
-            menuButton.setAttribute('aria-expanded', 'false');
-        });
+        item.addEventListener('click', () => setMenu(false));
     });
 
     const search = document.getElementById('eventSearch');
@@ -103,22 +139,36 @@ function bindUI() {
     document.getElementById('signOutButton').addEventListener('click', signOut);
     document.getElementById('accountButton').addEventListener('click', () => {
         document.getElementById('passwordMessage').textContent = '';
-        document.getElementById('accountDialog').showModal();
+        accountDialog.showModal();
     });
+    accountDialog.querySelectorAll('button[value="cancel"]').forEach((button) => {
+        button.addEventListener('click', () => accountDialog.close());
+    });
+    accountDialog.addEventListener('close', () => document.getElementById('passwordForm').reset());
     document.getElementById('passwordForm').addEventListener('submit', changePassword);
     document.getElementById('telegramTest')?.addEventListener('click', testTelegram);
 
-    if ('IntersectionObserver' in window) {
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach((entry) => {
-                if (!entry.isIntersecting) return;
-                document.querySelectorAll('.nav-item').forEach((item) => {
-                    item.classList.toggle('active', item.dataset.section === entry.target.id);
-                });
-            });
-        }, { rootMargin: '-25% 0px -65% 0px' });
-        document.querySelectorAll('.dashboard-section').forEach((section) => observer.observe(section));
+    const links = [...document.querySelectorAll('.nav-item')];
+    const sections = links.map((link) => document.getElementById(link.dataset.section));
+    function updateNavigation() {
+        const bottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+        // Several short sections can share the same scroll position at the bottom.
+        const target = bottom && sections.find((section) =>
+            window.location.hash === '#' + section.id && section.getBoundingClientRect().top >= 80);
+        const current = target || (bottom ? sections.at(-1) :
+            sections.findLast((section) => section.getBoundingClientRect().top <= 110) || sections[0]);
+        if (links[sections.indexOf(current)].classList.contains('active')) return;
+        links.forEach((link) => {
+            const active = link.dataset.section === current.id;
+            link.classList.toggle('active', active);
+            if (active) link.setAttribute('aria-current', 'location');
+            else link.removeAttribute('aria-current');
+        });
     }
+    window.addEventListener('scroll', updateNavigation, { passive: true });
+    window.addEventListener('hashchange', updateNavigation);
+    window.addEventListener('resize', updateNavigation);
+    updateNavigation();
 }
 
 async function loadSession() {
@@ -183,6 +233,8 @@ async function loadRealtime() {
         appendLivePoint(metric);
     } catch (error) {
         console.error('Unable to load realtime metrics:', error);
+        renderRealtime({ ...state.latestMetric, unavailable: ['stale'] });
+        if (state.chart && state.chartRange === '1h') renderHistory();
         setHealth('offline', 'Disconnected');
         setText('updatedAt', 'metrics unavailable');
     }
@@ -191,7 +243,7 @@ async function loadRealtime() {
 function renderRealtime(metric) {
     const unavailable = new Set(metric.unavailable || []);
     const stale = snapshotIsStale(metric.ts, 90) || unavailable.has('stale');
-    if (stale) ['cpu', 'memory', 'disk', 'swap', 'load', 'network', 'disk_io', 'cpu_temp'].forEach((name) => unavailable.add(name));
+    if (stale) ['cpu', 'memory', 'disk', 'swap', 'load', 'network', 'disk_io', 'cpu_temp', 'host'].forEach((name) => unavailable.add(name));
     updatePercentMetric('cpu', metric.cpu_percent, unavailable.has('cpu'));
     updatePercentMetric('memory', metric.ram_percent, unavailable.has('memory'));
     updatePercentMetric('disk', metric.disk_percent, unavailable.has('disk'));
@@ -199,7 +251,7 @@ function renderRealtime(metric) {
     renderFilesystems(metric.filesystems, stale, unavailable.has('filesystems'));
 
     setText('cpuCores', metric.cpu_cores || '—');
-    setText('cpuTemp', unavailable.has('cpu_temp') ? 'unavailable' : `${Number(metric.cpu_temp).toFixed(1)}°C`);
+    setText('cpuTemp', unavailable.has('cpu_temp') || !Number.isFinite(metric.cpu_temp) ? '—' : `${metric.cpu_temp.toFixed(1)}°C`);
     setText('memoryUsed', unavailable.has('memory') ? '—' : formatBytes(metric.ram_used));
     setText('memoryTotal', unavailable.has('memory') ? '—' : formatBytes(metric.ram_total));
     setText('diskUsed', unavailable.has('disk') ? '—' : formatBytes(metric.disk_used));
@@ -208,11 +260,11 @@ function renderRealtime(metric) {
     setText('swapTotal', unavailable.has('swap') ? '—' : formatBytes(metric.swap_total));
 
     const loads = [metric.load_1, metric.load_5, metric.load_15].map((value) => Number(value || 0).toFixed(2));
-    setText('loadValue', unavailable.has('load') ? '—' : loads.join(' · '));
-    const cores = Math.max(1, Number(metric.cpu_cores) || 1);
-    const loadPercent = clamp((Number(metric.load_1) / cores) * 100);
-    setWidth('loadBar', loadPercent);
-    setText('loadHint', unavailable.has('load') ? 'unavailable' : `per core ${(Number(metric.load_1) / cores).toFixed(2)}`);
+    const loadAvailable = !unavailable.has('load') && Number.isFinite(metric.load_1);
+    const perCore = loadAvailable && metric.cpu_cores > 0 ? metric.load_1 / metric.cpu_cores : null;
+    setText('loadValue', loadAvailable ? loads.join(' · ') : '—');
+    setWidth('loadBar', perCore === null ? 0 : perCore * 100);
+    setText('loadHint', perCore === null ? 'unavailable' : `per core ${perCore.toFixed(2)}`);
 
     const netRxTotal = Number(metric.net_rx_total) || 0;
     const netTxTotal = Number(metric.net_tx_total) || 0;
@@ -229,10 +281,11 @@ function renderRealtime(metric) {
 
     setText('cpuModel', metric.cpu_model || '—');
     setText('osName', metric.os || '—');
-    setText('uptime', formatUptime(metric.uptime));
-    setText('processCount', metric.processes ?? '—');
-    setText('agentName', `agent · ${metric.host_name || 'unknown'}`);
-    setText('updatedAt', `updated ${new Date(metric.ts || Date.now()).toLocaleTimeString()}`);
+    // Host counters use omitempty. Zero is valid only when host collection succeeded.
+    setText('uptime', unavailable.has('host') ? '—' : formatUptime(metric.uptime));
+    setText('processCount', unavailable.has('host') ? '—' : metric.processes ?? 0);
+    setText('agentName', metric.host_name || 'Unknown host');
+    setText('updatedAt', stale ? 'Waiting for fresh data' : `Updated ${new Date(metric.ts).toLocaleTimeString()}`);
 
     const peak = Math.max(
         Number(metric.cpu_percent) || 0,
@@ -349,12 +402,12 @@ function snapshotIsStale(timestamp, maxAgeSeconds) {
 function chartMetric(metric, field, availability) {
     const missing = metric.unavailable || [];
     if (missing.includes(availability) || (availability === 'network' && missing.includes('network_rate'))) return null;
-    return Number(metric[field]) || 0;
+    return Number.isFinite(metric[field]) ? metric[field] : null;
 }
 
 function updatePercentMetric(prefix, rawValue, unavailable = false) {
     const value = clamp(rawValue);
-    if (unavailable) {
+    if (unavailable || !Number.isFinite(rawValue)) {
         const card = document.getElementById(`${prefix}Card`);
         card.dataset.state = 'unavailable';
         setText(`${prefix}Value`, '—');
@@ -381,35 +434,91 @@ function logarithmicWidth(value) {
     return clamp(Math.log10(Number(value) + 1) * 15);
 }
 
-async function loadHistory() {
-    try {
-        const response = await apiFetch(`/api/metrics/history?range=${encodeURIComponent(state.chartRange)}`);
-        if (!response.ok) throw new Error(`History returned ${response.status}`);
-        const metrics = await response.json();
-        setText('sampleCount', `${metrics.length} samples · ${state.chartRange} window`);
-        renderChart(metrics);
-    } catch (error) {
-        console.error('Unable to load metric history:', error);
-    }
+function refreshHistoryIfDue() {
+    if (Date.now() >= state.historyDue) return loadHistory();
 }
 
-function renderChart(metrics) {
-    const labels = metrics.map((metric) => formatChartTime(metric.ts));
+async function loadHistory() {
+    const range = state.chartRange;
+    const request = ++state.historyRequest;
+    state.historyDue = Date.now() + chartRanges[range].refreshMinutes * 60_000;
+    try {
+        const response = await apiFetch(`/api/metrics/history?range=${encodeURIComponent(range)}`);
+        if (!response.ok) throw new Error(`History returned ${response.status}`);
+        const metrics = await response.json();
+        if (request !== state.historyRequest) return;
+        state.history = metrics;
+    } catch (error) {
+        if (request !== state.historyRequest) return;
+        console.error('Unable to load metric history:', error);
+        state.history = null;
+        state.historyDue = Date.now() + pollingIntervals.realtime;
+    }
+    renderHistory();
+}
+
+function appendLivePoint(metric) {
+    if (!snapshotIsStale(metric.ts, 90) && !metric.unavailable?.includes('stale')) {
+        state.liveMetrics.set(Date.parse(metric.ts), metric);
+    }
+    const cutoff = Date.now() - 3_600_000;
+    for (const ts of state.liveMetrics.keys()) {
+        if (ts <= cutoff) state.liveMetrics.delete(ts);
+    }
+    if (state.chart && state.chartRange === '1h') renderHistory();
+}
+
+function renderHistory() {
+    const range = state.chartRange;
+    const end = Date.now();
+    const start = end - chartRanges[range].hours * 3_600_000;
+    let metrics = (state.history || []).filter((metric) => Date.parse(metric.ts) > start);
+    if (range === '1h') {
+        // DuckDB returns bucket starts, whereas live samples have precise timestamps.
+        const covered = new Set(Array.from(state.liveMetrics.keys(), (ts) => ts - ts % 10_000));
+        metrics = metrics.filter((metric) => !covered.has(Date.parse(metric.ts)));
+        for (const [ts, metric] of state.liveMetrics) {
+            if (ts > start) metrics.push(metric);
+        }
+        metrics.sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+    }
+    setText('sampleCount', state.history ? `${metrics.length} samples · ${range}` : 'History unavailable');
+    renderChart(metrics, start, end);
+    updateChartMessage();
+}
+
+function updateChartMessage() {
+    const visible = state.chart.data.datasets.filter((series) => !series.hidden);
+    const hasValues = visible.some((series) => series.data.some(Number.isFinite));
+    document.getElementById('chartEmpty').hidden = hasValues;
+    if (hasValues) return;
+    if (!visible.length) setText('chartEmpty', 'Select a series to display.');
+    else setText('chartEmpty', state.history ? 'No samples for this selection.' : 'History unavailable. Retrying…');
+}
+
+function renderChart(metrics, start, end) {
+    const labels = metrics.map((metric) => Date.parse(metric.ts));
+    const tickCount = state.chartRange === '7d' ? 8 : 7;
     const datasets = [
-        chartDataset('CPU', '#16d9e5', metrics.map((metric) => chartMetric(metric, 'cpu_percent', 'cpu')), 'percent', false),
-        chartDataset('RAM', '#a84df1', metrics.map((metric) => chartMetric(metric, 'ram_percent', 'memory')), 'percent', false),
-        chartDataset('Root disk', '#697070', metrics.map((metric) => chartMetric(metric, 'disk_percent', 'disk')), 'percent', true),
-        chartDataset('Swap', '#f05b68', metrics.map((metric) => chartMetric(metric, 'swap_percent', 'swap')), 'percent', false),
-        chartDataset('Net in', '#28d78c', metrics.map((metric) => chartMetric(metric, 'net_rx_bps', 'network')), 'bytes', true),
-        chartDataset('Net out', '#d2a546', metrics.map((metric) => chartMetric(metric, 'net_tx_bps', 'network')), 'bytes', true)
+        chartDataset('CPU', seriesColors[0], metrics.map((metric) => chartMetric(metric, 'cpu_percent', 'cpu')), 'percent', false),
+        chartDataset('RAM', seriesColors[1], metrics.map((metric) => chartMetric(metric, 'ram_percent', 'memory')), 'percent', false),
+        chartDataset('Root disk', seriesColors[2], metrics.map((metric) => chartMetric(metric, 'disk_percent', 'disk')), 'percent', true),
+        chartDataset('Swap', seriesColors[3], metrics.map((metric) => chartMetric(metric, 'swap_percent', 'swap')), 'percent', false),
+        chartDataset('Net in', seriesColors[4], metrics.map((metric) => chartMetric(metric, 'net_rx_bps', 'network')), 'bytes', true),
+        chartDataset('Net out', seriesColors[5], metrics.map((metric) => chartMetric(metric, 'net_tx_bps', 'network')), 'bytes', true)
     ];
 
     if (state.chart) {
-        const hidden = state.chart.data.datasets.map((dataset) => dataset.hidden);
         state.chart.data.labels = labels;
-        state.chart.data.datasets = datasets;
-        state.chart.data.datasets.forEach((dataset, index) => { dataset.hidden = hidden[index]; });
-        state.chart.update();
+        state.chart.data.datasets.forEach((dataset, index) => {
+            dataset.data = datasets[index].data;
+            dataset.spanGaps = datasets[index].spanGaps;
+            dataset.pointRadius = datasets[index].pointRadius;
+        });
+        state.chart.options.scales.x.min = start;
+        state.chart.options.scales.x.max = end;
+        state.chart.options.scales.x.ticks.count = tickCount;
+        state.chart.update('none');
         return;
     }
 
@@ -420,18 +529,19 @@ function renderChart(metrics) {
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            animation: { duration: 220 },
+            animation: false,
             interaction: { intersect: false, mode: 'index' },
             plugins: {
                 legend: { display: false },
                 tooltip: {
-                    backgroundColor: '#111313',
-                    borderColor: '#323737',
+                    backgroundColor: '#0e1520',
+                    borderColor: '#374557',
                     borderWidth: 1,
                     titleColor: '#eceeee',
                     bodyColor: '#aeb3b3',
                     padding: 9,
                     callbacks: {
+                        title: ([context]) => new Date(context.parsed.x).toLocaleString(),
                         label: (context) => context.dataset.yAxisID === 'bytes'
                             ? `${context.dataset.label}: ${formatRate(context.raw)}`
                             : `${context.dataset.label}: ${Number(context.raw).toFixed(1)}%`
@@ -440,22 +550,26 @@ function renderChart(metrics) {
             },
             scales: {
                 x: {
+                    type: 'linear',
+                    min: start,
+                    max: end,
                     border: { display: false },
                     grid: { display: false },
-                    ticks: { color: '#858b8b', maxTicksLimit: 8, maxRotation: 0, font: { family: 'monospace', size: 11 } }
+                    ticks: { color: '#9ca9b8', callback: formatChartTime, count: tickCount, maxRotation: 0, font: { size: 12 } }
                 },
                 percent: {
                     position: 'left',
                     min: 0,
                     max: 100,
                     border: { display: false },
-                    grid: { color: 'rgba(113,119,119,.10)' },
-                    ticks: { color: '#858b8b', stepSize: 25, callback: (value) => `${value}%`, font: { family: 'monospace', size: 11 } }
+                    grid: { color: '#26303d' },
+                    ticks: { color: '#9ca9b8', stepSize: 25, callback: (value) => `${value}%`, font: { size: 12 } }
                 },
                 bytes: {
                     position: 'right',
                     display: false,
                     beginAtZero: true,
+                    ticks: { color: '#9ca9b8', callback: formatRate, maxTicksLimit: 5, font: { size: 11 } },
                     border: { display: false },
                     grid: { display: false }
                 }
@@ -470,12 +584,19 @@ function chartDataset(label, color, data, axis, hidden) {
         data,
         yAxisID: axis,
         borderColor: color,
-        backgroundColor: color,
-        borderWidth: 1.5,
-        pointRadius: 0,
+        backgroundColor: ({ chart }) => {
+            if (!chart.chartArea) return color;
+            const fill = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
+            fill.addColorStop(0, color + '42');
+            fill.addColorStop(1, color + '02');
+            return fill;
+        },
+        borderWidth: 2,
+        pointRadius: data.length < 4 ? 3 : 0,
+        spanGaps: chartRanges[state.chartRange].gapSeconds * 1000,
         pointHoverRadius: 3,
-        tension: .28,
-        fill: false,
+        cubicInterpolationMode: 'monotone',
+        fill: label === 'CPU' || label === 'RAM',
         hidden
     };
 }
@@ -486,32 +607,12 @@ function toggleSeries(button) {
     const dataset = state.chart.data.datasets[index];
     dataset.hidden = !dataset.hidden;
     button.classList.toggle('active', !dataset.hidden);
+    button.setAttribute('aria-pressed', String(!dataset.hidden));
     state.chart.options.scales.bytes.display = state.chart.data.datasets
         .slice(4)
         .some((item) => !item.hidden);
     state.chart.update();
-}
-
-function appendLivePoint(metric) {
-    if (!state.chart || state.chartRange !== '1h' || snapshotIsStale(metric.ts, 90)) return;
-    const label = formatChartTime(metric.ts);
-    const labels = state.chart.data.labels;
-    if (labels.at(-1) === label) return;
-    labels.push(label);
-    const values = [
-        chartMetric(metric, 'cpu_percent', 'cpu'),
-        chartMetric(metric, 'ram_percent', 'memory'),
-        chartMetric(metric, 'disk_percent', 'disk'),
-        chartMetric(metric, 'swap_percent', 'swap'),
-        chartMetric(metric, 'net_rx_bps', 'network'),
-        chartMetric(metric, 'net_tx_bps', 'network')
-    ];
-    state.chart.data.datasets.forEach((dataset, index) => dataset.data.push(values[index]));
-    if (labels.length > 360) {
-        labels.shift();
-        state.chart.data.datasets.forEach((dataset) => dataset.data.shift());
-    }
-    state.chart.update('none');
+    updateChartMessage();
 }
 
 async function loadSystemDetails() {
@@ -523,12 +624,14 @@ async function loadSystemDetails() {
         setText('kernelVersion', details.kernel_version || '—');
         const status = document.getElementById('systemState');
         status.textContent = details.reboot_required ? 'Restart required' : details.unavailable?.length ? 'Partial data' : 'Nominal';
-        status.classList.toggle('warning', Boolean(details.reboot_required));
+        status.classList.toggle('warning', Boolean(details.reboot_required || details.unavailable?.length));
         renderProcessTable(details.processes || []);
         renderPortTable(details.listening_ports || [], details.unavailable?.includes('listening_ports'));
     } catch (error) {
         console.error('Unable to load system details:', error);
+        setText('kernelVersion', '—');
         setText('systemState', 'Unavailable');
+        document.getElementById('systemState').classList.add('warning');
         renderProcessTable([]);
         renderPortTable([], true);
     }
@@ -774,7 +877,8 @@ async function loadContainers() {
         setText('containerStatus', 'Container telemetry unavailable');
         setText('containerCollectionState', 'collection failed');
         setOverviewStatus('Container', '—', 'telemetry unavailable', 'critical');
-        renderContainerRows([]);
+        renderContainerSummary(null);
+        renderContainerRows([], 'Container telemetry unavailable.');
         scheduleContainerLoad(state.containerIntervalSeconds);
     }
 }
@@ -1028,6 +1132,11 @@ async function loadAlerts() {
         renderAlerts(events);
     } catch (error) {
         console.error('Unable to load alerts:', error);
+        setText('alertNavCount', '—');
+        setText('alertCount', '—');
+        setOverviewStatus('Alert', '—', 'alerts unavailable', 'warning');
+        document.getElementById('alertRules').replaceChildren(emptyState('Alert rules unavailable.'));
+        document.getElementById('alertList').replaceChildren(emptyState('Recent alerts unavailable.'));
     }
 }
 
@@ -1303,9 +1412,9 @@ function formatUptime(seconds) {
 function formatChartTime(timestamp) {
     const date = new Date(timestamp);
     if (state.chartRange === '7d') {
-        return date.toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit' });
+        return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
     }
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
 function formatEventTime(timestamp) {

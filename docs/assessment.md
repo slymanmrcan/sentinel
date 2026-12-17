@@ -245,15 +245,21 @@ S16'daki 12 lint bulgusu sürüyor. Değişen satırlarda yeni bulgu yok.
 
 ### S05 Canlı grafik ve zaman aralığı
 
-**Kod ve yerel deney.** [Canlı ekleme](../web/app.js#L495) yalnız `1h` için
-çalışır. [Dakika etiketi](../web/app.js#L1303) son etiketle aynıysa yeni örnek
-atlanır. 360 nokta sınırı geçen süreyi ölçmez. Daha uzun aralıklar ilk yüklemede
-ve aralık seçiminde [geçmişi okur](../web/app.js#L384).
+**İlk inceleme.** Canlı ekleme yalnız `1h` için çalışıyordu. Dakika etiketi
+son etiketle aynıysa yeni örnek atlanıyordu. 360 nokta sınırı geçen süreyi
+ölçmüyordu. Daha uzun aralıklar yalnız ilk yüklemede ve aralık seçiminde
+geçmişi okuyordu.
 
 Boş grafiğe tam dakika başından itibaren her 30 saniyede bir dönüşümlü %10 ve
 %97 CPU örnekleri verildi. Tarayıcı saati her adımda örnek zamanına eşitlendi.
 İki saatte **240 girdiden 120 nokta** eklendi. Görünen en yüksek değer **%10**
 oldu. Deney yalnız canlı eklemeyi kapsadı. DuckDB veri kaybına dair kanıt yok.
+
+**Düzeltme ve doğrulama.** [Panel](../web/app.js) zaman damgasına göre
+son saati tutuyor. Canlı örnekleri geçmişle birleştiriyor ve geç dönen
+eski sorguları yok sayıyor. Aynı deneyde son saatin 120 noktası ve %97
+zirvesi korundu. Dört aralığın yenilenmesi, eksik değerler, yinelenen
+örnekler ve geçmiş kesintisi [test edildi](../tests/dashboard.test.cjs).
 
 **Kabul.** [Panel testlerinde](../tests/dashboard.test.cjs) aynı dakikadaki ayrı
 örnekleri koru, yinelenen zaman damgasını tek kez say. [Geçmiş dilimlerini](reference.md#ölçümler-ve-geçmiş)
@@ -302,7 +308,7 @@ yazma hızları ana disk toplamına yakındı. İki aralıkta da okuma sıfırd�
 donanıma bağlı tüm kartları sayar. Docker bridge, veth ve loopback
 varsayılan toplamı artırmaz. Açıkça belirtilen `NETWORK_INTERFACES`
 listesi sanal arayüzler dahil önceliklidir. Uygun kart yoksa ağ verisi
-kullanılamaz. [Hız gösterimi](../web/app.js#L1288) 1 B/s altındaki
+kullanılamaz. [Hız gösterimi](../web/app.js) 1 B/s altındaki
 değerlerde `undefined/s` yerine kesirli değer veya `<0.01 B/s` gösterir.
 
 **Doğrulama.** Linux arm64 testinde iki kart, sanal arayüzler, boş donanım
@@ -378,11 +384,16 @@ veya bağlantı sayısını değiştirme.
 
 ### S15 Eksik ve eski host verileri
 
-**Yerel deney.** [Panel](../web/app.js#L211) güncel örnekte `unavailable: ["host"]`
+**Yerel deney.** [Panel](../web/app.js) güncel örnekte `unavailable: ["host"]`
 ve eksik `uptime` için `0d 0h 0m` gösterdi. Üç dakika eski bir örnekte genel
 durum eski olarak işaretlense de çalışma süresi ve süreç sayısı görünür kaldı.
 İlk deneyde yük, ağ ve disk I/O çubukları da eski değerlerle doldu.
 S07 ağ ve disk I/O çubuklarını geçersiz örneklerde sıfırlar.
+
+**Düzeltme ve doğrulama.** Eski veya alınamayan host ölçümlerinde çalışma
+süresi ve süreç sayısı temizleniyor. Yük ölçümü yoksa çubuk da boşalıyor.
+[Panel testleri](../tests/dashboard.test.cjs) geçerli sıfırları, kesintiyi ve
+yeni ölçüm geldiğinde değerlerin yeniden gösterildiğini doğruladı.
 
 **Kabul.** Panel testlerinde eksik, eski, geçerli sıfır ve yeniden güncel
 örnekleri ayır. Metin ve çubuklar aynı geçerlilik durumunu yansıtmalı. Bu kart
@@ -523,6 +534,19 @@ oluşturur. Eski container'ın log dosyası da silinir. Gerekirse önce
 **Kabul.** Sentinel container'ının logu sınırlı olmalı ve en az iki dosyayla
 dönmeli. `docker compose logs` çalışmaya devam etmeli. Toplam sınır 100 MB'ı
 geçmemeli.
+
+### S21 Panel ve hesap formları
+
+**Düzeltme.** [Giriş formu](../web/login.html) oturum kontrolünü beklerken
+tarayıcının varsayılan GET davranışına dönebiliyordu. Form POST kullanıyor
+ve [gönderim işleyicisi](../web/login.js) bağlanınca etkinleşiyor.
+[Parola penceresinde](../web/index.html) iptal ve kapatma düğmeleri formu
+göndermiyor. Pencere kapandığında iki parola alanı da temizleniyor.
+
+**Yerel doğrulama.** Chromium'da örnek verilerle 320–1440 px arasında 14
+genişlikte yatay taşma görülmedi. Mobilde altı grafik serisi de seçilebilir.
+İptal, kapatma ve Escape ile parola isteği gönderilmedi. Giriş isteği POST
+olarak gönderildi. API ve veri şeması değişmedi. Üretime dağıtılmadı.
 
 ## Opus taraması
 

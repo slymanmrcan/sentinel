@@ -6,6 +6,8 @@ rolling statistical baseline; detects z-score anomalies; and evaluates
 threshold alert rules. Optional Docker Engine telemetry adds per-container CPU,
 memory working set, cumulative network counters, and PID counts.
 
+![Sentinel dashboard showing one hour of simulated host metrics](dashboard.png)
+
 The Go code is split into:
 
 - `cmd/api`: executable entrypoint
@@ -109,7 +111,7 @@ proxy instead, remove the socket mount and verify the host root mount does
 not leave an alternate path to the daemon. No separate override file is included.
 See [container metrics](container-metrics.md).
 
-The header interval selector changes the actual Docker collection timer and
+The interval selector in **Containers** changes the Docker collection timer and
 persists the selected `15s`, `30s`, `45s`, `1m`, or `2m` value in DuckDB.
 
 ## Updating configuration

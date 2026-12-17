@@ -23,10 +23,73 @@ function dashboard() {
     return { run: (code) => vm.runInContext(code, context), element };
 }
 
+test('sign-in never defaults to GET and handles submit while the session check is pending', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../web/login.html'), 'utf8');
+    assert.match(html, /<form[^>]+id="loginForm"[^>]+method="post"/i);
+    let ready, submit;
+    const context = vm.createContext({
+        document: {
+            addEventListener(event, handler) { if (event === 'DOMContentLoaded') ready = handler; },
+            getElementById() { return { addEventListener(event, handler) { if (event === 'submit') submit = handler; } }; }
+        },
+        fetch: () => new Promise(() => {})
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/login.js'), 'utf8'), context);
+    ready();
+    assert.equal(typeof submit, 'function');
+    let prevented = false;
+    submit({preventDefault() { prevented = true; }});
+    assert.equal(prevented, true);
+});
+
+test('only Update password submits the account form', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
+    const form = html.match(/<form[^>]+id="passwordForm"[\s\S]*?<\/form>/)[0];
+    const buttons = form.match(/<button[^>]*>/g);
+    assert.equal(buttons.length, 3);
+    for (const button of buttons) {
+        assert.match(button, button.includes('savePasswordButton') ? /type="submit"/ : /type="button"/);
+    }
+});
+
 test('old host samples are never labelled Healthy', () => {
     const d = dashboard();
     d.run(`renderRealtime({ts: new Date(Date.now() - 5 * 60_000).toISOString()});`);
     assert.notEqual(d.element('.health-chip').dataset.state, 'healthy');
+});
+
+test('unavailable or stale host readings clear text and bars until the next valid sample', () => {
+    const d = dashboard();
+    d.run(`const sample = {ts:new Date().toISOString(), cpu_cores:4, load_1:2, uptime:3670, processes:52};
+        renderRealtime(sample);`);
+    assert.equal(d.element('loadBar').style.width, '50%');
+    for (const overrides of ["unavailable:['host','load']", "unavailable:['stale']", 'ts:new Date(Date.now()-180000).toISOString()']) {
+        d.run(`renderRealtime({...sample,${overrides}});`);
+        for (const id of ['uptime', 'processCount', 'loadValue']) assert.equal(d.element(id).textContent, '—');
+        assert.equal(d.element('loadBar').style.width, '0%');
+    }
+    d.run(`renderRealtime({...sample, uptime:0, processes:0, load_1:0});`);
+    assert.equal(d.element('uptime').textContent, '0d 0h 0m');
+    assert.equal(d.element('processCount').textContent, '0');
+    assert.equal(d.element('loadValue').textContent, '0.00 · 0.00 · 0.00');
+    d.run('renderRealtime(sample);');
+    assert.equal(d.element('uptime').textContent, '0d 1h 1m');
+    assert.equal(d.element('processCount').textContent, '52');
+    assert.equal(d.element('loadBar').style.width, '50%');
+});
+
+test('failed realtime requests do not leave the last reading on the cards', async () => {
+    const d = dashboard();
+    d.run(`console = {error() {}};
+        apiFetch = async () => ({ok:true, json:async () => ({ts:new Date().toISOString(),cpu_percent:85,uptime:1234})})`);
+    await d.run('loadRealtime()');
+    assert.equal(d.element('cpuBar').style.width, '85%');
+    d.run('apiFetch = async () => ({ok:false, status:503})');
+    await d.run('loadRealtime()');
+    assert.equal(d.element('healthText').textContent, 'Disconnected');
+    assert.equal(d.element('cpuBar').style.width, '0%');
+    assert.equal(d.element('cpuValue').textContent, '—');
+    assert.equal(d.element('uptime').textContent, '—');
 });
 
 test('missing rates leave totals visible and a gap in the chart', () => {
@@ -73,10 +136,29 @@ test('old container stats are not presented as fresh', () => {
     assert.equal(d.element('containerMemory').textContent, '—');
 });
 
+test('failed alert and container refreshes clear previously healthy summaries', async () => {
+    const d = dashboard();
+    d.run(`renderAlerts([]);
+        renderContainers({enabled:true, available:true, collected_at:new Date().toISOString(),
+            containers:[{state:'running', stats_available:true, memory_used:2048}]});
+        scheduleContainerLoad = () => {};
+        console = {error() {}};
+        apiFetch = async () => ({ok:false, status:503});`);
+    assert.equal(d.element('overviewAlertCard').dataset.state, 'healthy');
+    assert.equal(d.element('containerMemory').textContent, '2 KB');
+    await d.run('Promise.all([loadAlerts(), loadContainers()])');
+    assert.equal(d.element('overviewAlertCard').dataset.state, 'warning');
+    assert.equal(d.element('overviewAlertValue').textContent, '—');
+    assert.equal(d.element('overviewContainerCard').dataset.state, 'critical');
+    assert.equal(d.element('containerMemory').textContent, '—');
+});
+
 test('unavailable history stays a gap while a real zero remains zero', () => {
     const d = dashboard();
     assert.equal(d.run(`chartMetric({cpu_percent:0,unavailable:['cpu']},'cpu_percent','cpu')`),null);
     assert.equal(d.run(`chartMetric({cpu_percent:0},'cpu_percent','cpu')`),0);
+    assert.equal(d.run(`chartMetric({},'cpu_percent','cpu')`),null);
+    assert.equal(d.run(`chartMetric({cpu_percent:null},'cpu_percent','cpu')`),null);
 });
 
 const disks = [
@@ -183,4 +265,95 @@ test('dashboard text and chart axes stay at or above the 11px readability minimu
     const chartSizes = [...script.matchAll(/font:\s*\{[^}]*size:\s*([\d.]+)/g)].map((match) => Number(match[1]));
     assert.ok(chartSizes.length > 0);
     assert.deepEqual(chartSizes.filter((size) => size < 11), []);
+});
+
+function historyDashboard() {
+    const d = dashboard();
+    d.run(`
+        let now = Date.parse('2026-01-01T12:00:00Z');
+        Date = class extends Date { static now() { return now; } };
+        const sampleAt = (ms, cpu_percent) => ({ts:new Date(ms).toISOString(), cpu_percent});
+        document.getElementById('metricsChart').getContext = () => ({});
+        class Chart {
+            constructor(_, config) { Object.assign(this, config); }
+            update() {}
+        }
+        let historyRows = [], requests = 0;
+        apiFetch = async () => { requests++; return {ok:true, json:async () => historyRows}; };
+    `);
+    return d;
+}
+
+test('one hour keeps both readings per minute, drops duplicates and expires old samples', async () => {
+    const d = historyDashboard();
+    await d.run('loadHistory()');
+    d.run(`for (let i=0; i<240; i++) {
+        now += 30_000;
+        const point = sampleAt(now, i%2 ? 97 : 10);
+        appendLivePoint(point);
+        appendLivePoint(point);
+    }`);
+    assert.equal(d.run('state.chart.data.labels.length'), 120);
+    assert.equal(d.run('Math.max(...state.chart.data.datasets[0].data)'), 97);
+    assert.equal(d.run('state.chart.data.labels[0]'), d.run('now - 3600000 + 30000'));
+    assert.match(d.element('sampleCount').textContent, /120/);
+});
+
+test('raw samples replace overlapping ten-second history buckets in either response order', async () => {
+    const d = historyDashboard();
+    d.run('historyRows = [sampleAt(now-30000, 12), sampleAt(now, 17)]; now += 2100;');
+    await d.run('loadHistory()');
+    d.run(`appendLivePoint(sampleAt(now, 17));
+        now += 30000;
+        appendLivePoint({...sampleAt(now,0),unavailable:['cpu']});
+        appendLivePoint({...sampleAt(now+1000,100),unavailable:['stale']});`);
+    for (let i=0; i<2; i++) {
+        assert.deepEqual(Array.from(d.run('state.chart.data.datasets[0].data')), [12, 17, null]);
+        await d.run('loadHistory()');
+    }
+});
+
+test('all windows trim by time, preserve missing values and refresh from history', async () => {
+    for (const [range, hours, minutes] of [['1h',1,5],['6h',6,1],['24h',24,5],['7d',168,30]]) {
+        const d = historyDashboard();
+        d.run(`state.chartRange = '${range}';
+            historyRows = [sampleAt(now-${hours}*3600000-1, 13), sampleAt(now-30000, 0),
+                {...sampleAt(now, 0), unavailable:['cpu']}];`);
+        await d.run('loadHistory()');
+        assert.deepEqual(Array.from(d.run('state.chart.data.datasets[0].data')), [0,null], range);
+        assert.equal(d.run('state.chart.options.scales.x.min'), d.run('now') - hours*3600000);
+        d.run(`now += ${minutes}*60000; historyRows.push(sampleAt(now, 55));`);
+        await d.run('refreshHistoryIfDue()');
+        assert.equal(d.run('requests'), 2);
+        assert.equal(d.run('state.chart.data.datasets[0].data.at(-1)'), 55);
+    }
+});
+
+test('a slow history response cannot overwrite a newer range', async () => {
+    const d = historyDashboard();
+    d.run(`let resolveFirst;
+        const normalFetch = apiFetch;
+        apiFetch = () => new Promise(resolve => { resolveFirst = resolve; });
+        const first = loadHistory();
+        state.chartRange = '6h';
+        historyRows = [sampleAt(now, 61)];
+        apiFetch = normalFetch;`);
+    await d.run('loadHistory()');
+    await d.run('resolveFirst({ok:true, json:async () => [sampleAt(now, 97)]}); first');
+    assert.deepEqual(Array.from(d.run('state.chart.data.datasets[0].data')), [61]);
+});
+
+test('a history outage shows an error and retries without losing live samples', async () => {
+    const d = historyDashboard();
+    d.run(`const normalFetch = apiFetch;
+        console = {error() {}};
+        apiFetch = async () => ({ok:false, status:503});`);
+    await d.run('loadHistory()');
+    assert.equal(d.element('chartEmpty').hidden, false);
+    assert.match(d.element('chartEmpty').textContent, /unavailable/);
+    d.run('appendLivePoint(sampleAt(now, 0));');
+    assert.equal(d.element('chartEmpty').hidden, true);
+    d.run('now += 30000; apiFetch = normalFetch; historyRows = [sampleAt(now, 10)]');
+    await d.run('refreshHistoryIfDue()');
+    assert.deepEqual(Array.from(d.run('state.chart.data.datasets[0].data')), [0,10]);
 });

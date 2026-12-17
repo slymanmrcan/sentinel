@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-210 -130 420 260" fill="none">
+  <defs>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0" gradientTransform="rotate(35 .5 .5)">
+      <stop stop-color="#46e3bf" stop-opacity="0"/>
+      <stop offset="1" stop-color="#46e3bf" stop-opacity=".35"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#4ee2c0" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#4ee2c0" stop-opacity="0"/>
+    </radialGradient>
+    <g id="signal">
+      <circle r="14" fill="url(#light)"/>
+      <circle r="8" stroke="#4ee2c0" opacity=".5"/>
+      <circle r="3.5" fill="#8bffe4"/>
+    </g>
+  </defs>
+  <g stroke="#4ee2c0" opacity=".21">
+    <path d="M-186 0h372M0-130v260M-87-87 87 87M-87 87 87-87" stroke-dasharray="3 5"/>
+    <circle r="36"/><circle r="69"/><circle r="102"/>
+    <circle r="112" stroke-width="5" stroke-dasharray="1 7"/>
+  </g>
+  <path d="M0 0v-102A102 102 0 0 1 88-51Z" fill="url(#sweep)"/>
+  <path d="M0 0 88-51" stroke="#6ff9de" stroke-width="1.5"/>
+  <path d="M-111-77v-16h16M95-93h16v16m0 154v16H95m-190 0h-16V77" stroke="#71d7c6" opacity=".6"/>
+  <use href="#signal" x="63" y="-41"/><use href="#signal" x="-58" y="-14" opacity=".75"/>
+  <use href="#signal" x="15" y="54" opacity=".65"/><use href="#signal" x="-48" y="71" opacity=".35"/>
+  <circle r="4" fill="#a5ffec"/>
+</svg>

@@ -12,6 +12,8 @@ gözetimi ve Telegram bildirimleri isteğe bağlıdır.
 **Mevcut kurulum için** [Üretim değerlendirmesi](docs/assessment.md) ·
 [Görev panosu](KANBAN.md) · [Sorun giderme](#sorun-giderme)
 
+![Örnek verilerle Sentinel paneli ve son bir saatin performans grafiği](docs/dashboard.png)
+
 ## Quick start: kendi Linux sunucuna kurulum
 
 Bu adımlar repodaki Docker Compose kurulumu içindir. Linux sunucunda **Docker
@@ -110,7 +112,7 @@ veritabanı sorunu varsa logları kontrol et.
 |---|---|
 | Panel açılıyor ama veriler eski | Son ölçüm zamanına bak. 90 saniyeyi geçtiyse servis loglarında ölçüm ve DuckDB hatalarını kontrol et. [Sağlık kontrolü](docs/reference.md#sağlık-kontrolü) |
 | Tek kullanıcı hata yaptıktan sonra herkes girişte 429 alıyor | `Retry-After` süresini ve [proxy IP ayarlarını](docs/configuration.md#https-ve-proxy) kontrol et. |
-| CPU kartındaki zirve grafikte görünmüyor | Seçili aralığı yeniden yükle. [Canlı grafik sorunu](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) aynı dakikadaki ikinci ölçümü gizleyebilir. |
+| CPU kartındaki zirve grafikte görünmüyor | **Performance** bölümünde CPU serisini ve `1h` aralığını seç. Uzun aralıklarda [zaman dilimi ortalamaları](docs/reference.md#ölçümler-ve-geçmiş) kısa zirveleri yumuşatabilir. |
 | Ağ veya disk hızı beklenenden yüksek | [Linux karşılaştırmasında](docs/linux-validation.md) aynı süreyi, ağ arayüzünü ve disk katmanını kullan. |
 | Telegram sessiz | Panelde son teslimat, depolama hatası ve bekleyen mesajlara bak. [Alarm koşullarını](docs/telegram.md#alarm-ve-toparlanma) kontrol et. |
 

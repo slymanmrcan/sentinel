@@ -22,7 +22,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 | 5 | [S01 · Docker socket ve host yetkileri](docs/assessment.md#s01-docker-ve-host-yetkileri) | P0 | Güvenlik | Karar bekliyor | S09 ilk kayıt ve yetki tasarımı | — |
 | 6 | [S03 · Oturum ve parola yönetimi](docs/assessment.md#s03-parola-değişimi-ve-oturum-iptali) | P1 | Güvenlik | Tamamlandı | Çıkış yanıtı korundu | Parola ve oturum iptali tek işlemde. Eşzamanlı giriş ve geri alma testleri geçti. |
 | **2. aşama** | **Ölçüm doğruluğu** | | | | | |
-| 7 | [S05 · Canlı grafik örnekleri ve zaman penceresi](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) | P1 | Panel | Sırada | Dört zaman aralığı | — |
+| 7 | [S05 · Canlı grafik örnekleri ve zaman penceresi](docs/assessment.md#s05-canlı-grafik-ve-zaman-aralığı) | P1 | Panel | Tamamlandı | Dört zaman aralığı | Son saatte 120 ölçüm ve %97 zirve korundu. Dört aralık yerelde doğrulandı. |
 | 8 | [S07 · Sayaç kesintileri ve sahte hız sıçramaları](docs/assessment.md#s07-sayaç-kesintisi-ve-hız-hesabı) | P1 | Ölçüm | Tamamlandı | Hız ve toplam geçerliliği | `ffea1d0` · İlk okuma, kesinti, toparlanma, geçmiş ve panel testleri geçti |
 | 9 | [S06 · Disk I/O çift sayımı](docs/assessment.md#s06-disk-trafiğinde-çift-sayım) | P1 | Ölçüm | Tamamlandı | S07 ve ana diskler | `856d8f2` · Linux arm64 testinde iki disk birer kez sayıldı |
 | 10 | [S08 · Ağ arayüzleri ve düşük hızlar](docs/assessment.md#s08-ağ-kapsamı-ve-düşük-hızlar) | P1 | Ölçüm ve panel | Tamamlandı | S07 ve donanım kartları | `4598e59` · Linux otomatik ve elle seçim, düşük hız ve S09 sayaç testleri geçti |
@@ -42,7 +42,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 ## Henüz sıralanmamış bulgular
 
 - [S15 · Eksik ve eski host verilerinin panelde gösterimi](docs/assessment.md#s15-eksik-ve-eski-host-verileri)
-  · P1 · Panel · Karar bekliyor · Yerel örnekle doğrulandı. Plan sırası açık.
+  · P1 · Panel · Tamamlandı · Eski ve eksik örnekler, gerçek sıfır ve toparlanma testleri geçti.
 - [S16 · Mevcut lint bulguları](docs/assessment.md#s16-mevcut-lint-bulguları)
   · P2 · Kod kalitesi · Karar bekliyor · S02 öncesi ve sonrası aynı 12 bulgu.
 - [S17 · Panel okunabilirliği](docs/assessment.md#s17-panel-okunabilirliği)
@@ -58,6 +58,9 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 - [S20 · Container log sınırı](docs/assessment.md#s20-container-log-sınırı)
   · P2 · İşletim · Tamamlandı · Compose logu en fazla 3 × 10 MB tutuyor. Docker
   ayarı test container'ında uyguladı. Üretime uygulanmadı.
+- [S21 · Panel ve hesap formları](docs/assessment.md#s21-panel-ve-hesap-formları)
+  · P1 · Panel · Tamamlandı · Giriş ve iptal davranışları ile mobil menü
+  yerelde doğrulandı. Üretime dağıtılmadı.
 
 ## Güncelleme kuralı
 

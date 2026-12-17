@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', async () => {
+    document.getElementById('loginForm').addEventListener('submit', signIn);
+    document.getElementById('loginButton').disabled = false;
     try {
         const response = await fetch('/api/auth/me', {
             headers: { Accept: 'application/json' },
@@ -11,8 +13,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch {
         // The form below gives the useful connection error on submit.
     }
-
-    document.getElementById('loginForm').addEventListener('submit', signIn);
 });
 
 async function signIn(event) {

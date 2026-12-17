@@ -14,97 +14,160 @@
     <div class="app-shell">
         <aside class="sidebar" id="sidebar">
             <div class="brand">
-                <span class="brand-mark" aria-hidden="true">
-                    <span class="shield-core"></span>
-                </span>
+                <img src="/favicon.svg" alt="" width="29" height="33">
                 <strong>Sentinel</strong>
                 <span class="version">v2</span>
+                <button class="icon-button" id="closeMenu" aria-label="Close navigation" type="button">×</button>
             </div>
 
-            <div class="nav-label">Monitor</div>
             <nav class="primary-nav" aria-label="Monitor sections">
-                <a class="nav-item active" href="#overview" data-section="overview"><span aria-hidden="true">▦</span>Overview</a>
-                <a class="nav-item" href="#performance" data-section="performance"><span aria-hidden="true">⌁</span>Performance</a>
-                <a class="nav-item" href="#containers" data-section="containers"><span aria-hidden="true">⬡</span>Containers</a>
-                <a class="nav-item" href="#anomalies" data-section="anomalies"><span aria-hidden="true">⌁</span>Anomalies</a>
-                <a class="nav-item" href="#alerts" data-section="alerts"><span aria-hidden="true">♧</span>Alerts <b id="alertNavCount">0</b></a>
-                <a class="nav-item" href="#services" data-section="services"><span aria-hidden="true">◉</span>Services <b id="serviceNavCount">—</b></a>
-                <a class="nav-item" href="#inspector" data-section="inspector"><span aria-hidden="true">⌕</span>Inspector</a>
-                <a class="nav-item" href="#events" data-section="events"><span aria-hidden="true">≡</span>Events</a>
+                <div class="nav-label">Monitoring</div>
+                <a class="nav-item active" href="#overview" data-section="overview" aria-current="location"><svg class="icon" aria-hidden="true"><use href="/icons.svg#overview"></use></svg>Overview</a>
+                <a class="nav-item" href="#performance" data-section="performance"><svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"></use></svg>Performance</a>
+                <a class="nav-item" href="#storage" data-section="storage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#disk"></use></svg>Storage</a>
+                <a class="nav-item" href="#containers" data-section="containers"><svg class="icon" aria-hidden="true"><use href="/icons.svg#box"></use></svg>Containers</a>
+                <a class="nav-item" href="#anomalies" data-section="anomalies"><svg class="icon" aria-hidden="true"><use href="/icons.svg#anomaly"></use></svg>Anomalies</a>
+                <a class="nav-item" href="#alerts" data-section="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bell"></use></svg>Alerts <b id="alertNavCount">—</b></a>
+                <div class="nav-label">System</div>
+                <a class="nav-item" href="#services" data-section="services"><svg class="icon" aria-hidden="true"><use href="/icons.svg#services"></use></svg>Services <b id="serviceNavCount">—</b></a>
+                <a class="nav-item" href="#inspector" data-section="inspector"><svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>Inspector</a>
+                <a class="nav-item" href="#notifications" data-section="notifications"><svg class="icon" aria-hidden="true"><use href="/icons.svg#send"></use></svg>Telegram</a>
+                <a class="nav-item" href="#events" data-section="events"><svg class="icon" aria-hidden="true"><use href="/icons.svg#events"></use></svg>Events</a>
             </nav>
 
             <div class="sidebar-account">
-                <button class="account-button" id="accountButton" type="button">
+                <button class="account-button" id="accountButton" type="button" aria-haspopup="dialog" title="Change password">
                     <span class="avatar" id="userInitials">AD</span>
                     <span>
                         <strong id="userName">Loading…</strong>
                         <small id="userLogin">—</small>
                     </span>
-                    <span class="account-chevron" aria-hidden="true">⌄</span>
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg>
                 </button>
-                <button class="signout-button" id="signOutButton" type="button"><span aria-hidden="true">↪</span> Sign out</button>
+                <button class="signout-button" id="signOutButton" type="button"><svg class="icon" aria-hidden="true"><use href="/icons.svg#signout"></use></svg>Sign out</button>
             </div>
         </aside>
 
+        <div class="menu-backdrop" id="menuBackdrop"></div>
         <div class="workspace">
             <header class="topbar">
-                <button class="menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-expanded="false">☰</button>
+                <button class="menu-button" id="menuButton" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#menu"></use></svg></button>
                 <div class="page-title">
-                    <strong>Host telemetry</strong>
-                    <span class="health-chip"><i id="healthDot"></i><span id="healthText">Connecting</span></span>
-                    <code id="agentName">agent · waiting</code>
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#server"></use></svg>
+                    <strong id="agentName">Host telemetry</strong>
+                    <span class="health-chip" role="status"><i aria-hidden="true"></i><span id="healthText">Connecting</span></span>
                 </div>
                 <div class="topbar-actions">
-                    <label class="interval-control" for="containerInterval" title="Docker container collection interval">
-                        <span>Containers</span>
-                        <select id="containerInterval" aria-label="Container collection interval">
-                            <option value="15">15s</option>
-                            <option value="30" selected>30s</option>
-                            <option value="45">45s</option>
-                            <option value="60">1m</option>
-                            <option value="120">2m</option>
-                        </select>
-                    </label>
-                    <a class="export-button" href="/api/export/metrics.csv" download><span aria-hidden="true">⇩</span> Export</a>
-                    <span class="updated-at" id="updatedAt">waiting for data</span>
+                    <span class="updated-at" id="updatedAt">Waiting for data</span>
+                    <a class="export-button" href="/api/export/metrics.csv" download aria-label="Export 7 days of metrics as CSV" title="Export 7 days of metrics"><svg class="icon" aria-hidden="true"><use href="/icons.svg#download"></use></svg><span>Export CSV</span></a>
                 </div>
             </header>
 
             <main>
                 <section class="dashboard-section" id="overview">
                     <div class="section-title">
-                        <h1>Live overview</h1>
-                        <span id="overviewRefreshState">host metrics · loading</span>
+                        <h1>Overview</h1>
+                        <span class="refresh-info"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clock"></use></svg><span id="overviewRefreshState">Loading…</span></span>
                     </div>
 
                     <div class="overview-resource-grid">
                         <article class="metric-card" id="cpuCard">
-                            <div class="metric-head"><span>CPU usage</span><em id="cpuState">Normal</em></div>
-                            <strong class="metric-value" id="cpuValue">0.0%</strong>
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#cpu"></use></svg>CPU usage</span><em id="cpuState">—</em></div>
+                            <strong class="metric-value" id="cpuValue">—</strong>
                             <div class="metric-track"><i id="cpuBar"></i></div>
-                            <div class="metric-meta"><span>cores <b id="cpuCores">—</b></span><span>temp <b id="cpuTemp">—</b></span></div>
+                            <div class="metric-meta"><span>Cores <b id="cpuCores">—</b></span><span>Temp <b id="cpuTemp">—</b></span></div>
                         </article>
                         <article class="metric-card" id="memoryCard">
-                            <div class="metric-head"><span>Memory</span><em id="memoryState">Normal</em></div>
-                            <strong class="metric-value" id="memoryValue">0.0%</strong>
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#memory"></use></svg>Memory</span><em id="memoryState">—</em></div>
+                            <strong class="metric-value" id="memoryValue">—</strong>
                             <div class="metric-track"><i id="memoryBar"></i></div>
-                            <div class="metric-meta"><span>used <b id="memoryUsed">—</b></span><span>total <b id="memoryTotal">—</b></span></div>
+                            <div class="metric-meta"><span>Used <b id="memoryUsed">—</b></span><span>Total <b id="memoryTotal">—</b></span></div>
                         </article>
                         <article class="metric-card" id="diskCard">
-                            <div class="metric-head"><span>Root disk /</span><em id="diskState">Normal</em></div>
-                            <strong class="metric-value" id="diskValue">0.0%</strong>
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#disk"></use></svg>Root disk</span><em id="diskState">—</em></div>
+                            <strong class="metric-value" id="diskValue">—</strong>
                             <div class="metric-track"><i id="diskBar"></i></div>
-                            <div class="metric-meta"><span>used <b id="diskUsed">—</b></span><span>total <b id="diskTotal">—</b></span></div>
+                            <div class="metric-meta"><span>Used <b id="diskUsed">—</b></span><span>Total <b id="diskTotal">—</b></span></div>
                         </article>
-                        <article class="metric-card">
-                            <div class="metric-head"><span>Load average</span><em>1 / 5 / 15m</em></div>
-                            <strong class="metric-value metric-value-small" id="loadValue">0.00 · 0.00 · 0.00</strong>
+                        <article class="metric-card" id="loadCard">
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"></use></svg>Load average</span><em>1 / 5 / 15m</em></div>
+                            <strong class="metric-value metric-value-small" id="loadValue">—</strong>
                             <div class="metric-track"><i id="loadBar"></i></div>
                             <div class="metric-meta"><span>1m normalized</span><span id="loadHint">per core —</span></div>
                         </article>
                     </div>
 
-                    <article class="panel storage-panel">
+                    <div class="overview-status-grid" aria-label="Operational summary">
+                        <a class="panel overview-status-card" id="overviewContainerCard" href="#containers" data-state="unknown">
+                            <svg class="icon" aria-hidden="true"><use href="/icons.svg#box"></use></svg><span>Containers</span><strong id="overviewContainerValue">—</strong><small id="overviewContainerDetail">checking telemetry</small><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg>
+                        </a>
+                        <a class="panel overview-status-card" id="overviewServiceCard" href="#services" data-state="unknown">
+                            <svg class="icon" aria-hidden="true"><use href="/icons.svg#services"></use></svg><span>Services</span><strong id="overviewServiceValue">—</strong><small id="overviewServiceDetail">checking systemd</small><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg>
+                        </a>
+                        <a class="panel overview-status-card" id="overviewAlertCard" href="#alerts" data-state="unknown">
+                            <svg class="icon" aria-hidden="true"><use href="/icons.svg#bell"></use></svg><span>Alerts</span><strong id="overviewAlertValue">—</strong><small id="overviewAlertDetail">checking recent alerts</small><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow"></use></svg>
+                        </a>
+                    </div>
+                </section>
+
+                <section class="dashboard-section" id="performance">
+                    <div class="performance-grid">
+                        <article class="panel chart-panel">
+                            <div class="panel-heading">
+                                <div class="chart-title"><h2>Performance</h2><span id="sampleCount">Loading…</span></div>
+                                <div class="range-controls" role="group" aria-label="Chart time range">
+                                    <button class="range-button active" type="button" data-range="1h" aria-pressed="true">1h</button>
+                                    <button class="range-button" type="button" data-range="6h" aria-pressed="false">6h</button>
+                                    <button class="range-button" type="button" data-range="24h" aria-pressed="false">24h</button>
+                                    <button class="range-button" type="button" data-range="7d" aria-pressed="false">7d</button>
+                                </div>
+                            </div>
+                            <div class="series-controls" role="group" aria-label="Visible chart series">
+                                <button class="series-button active" type="button" data-series="0" aria-pressed="true">CPU</button>
+                                <button class="series-button active" type="button" data-series="1" aria-pressed="true">Memory</button>
+                                <button class="series-button" type="button" data-series="2" aria-pressed="false">Root disk</button>
+                                <button class="series-button active" type="button" data-series="3" aria-pressed="true">Swap</button>
+                                <button class="series-button" type="button" data-series="4" aria-pressed="false">Net in</button>
+                                <button class="series-button" type="button" data-series="5" aria-pressed="false">Net out</button>
+                            </div>
+                            <div class="chart-wrap"><canvas id="metricsChart" role="img" aria-label="Host resource history" aria-describedby="sampleCount"></canvas><span id="chartEmpty">Loading…</span></div>
+                        </article>
+
+                        <article class="panel machine-panel">
+                            <div class="panel-heading"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#server"></use></svg>Machine</h2></div>
+                            <dl class="machine-list">
+                                <div><dt>CPU model</dt><dd id="cpuModel">—</dd></div>
+                                <div><dt>Operating system</dt><dd id="osName">—</dd></div>
+                                <div><dt>Kernel</dt><dd id="kernelVersion">—</dd></div>
+                                <div><dt>Uptime</dt><dd id="uptime">—</dd></div>
+                                <div><dt>Processes</dt><dd id="processCount">—</dd></div>
+                                <div><dt>System state</dt><dd><span class="status-label" id="systemState">Checking</span></dd></div>
+                            </dl>
+                        </article>
+                    </div>
+                    <div class="secondary-metric-grid">
+                        <article class="metric-card" id="swapCard">
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#swap"></use></svg>Swap</span><em id="swapState">—</em></div>
+                            <strong class="metric-value metric-value-small" id="swapValue">—</strong>
+                            <div class="metric-track"><i id="swapBar"></i></div>
+                            <div class="metric-meta"><span>Used <b id="swapUsed">—</b></span><span>Total <b id="swapTotal">—</b></span></div>
+                        </article>
+                        <article class="metric-card" title="Sum of the selected host interface counters; includes virtual interfaces when no filter is configured">
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#network"></use></svg>Network traffic</span><em>cumulative</em></div>
+                            <strong class="metric-value metric-value-small" id="networkTotal">—</strong>
+                            <div class="metric-track"><i id="networkBar"></i></div>
+                            <div class="metric-meta"><span>in <b id="networkInTotal">—</b></span><span>out <b id="networkOutTotal">—</b></span></div>
+                            <div class="metric-live"><span>live in <b id="networkInRate">—</b></span><span>out <b id="networkOutRate">—</b></span></div>
+                        </article>
+                        <article class="metric-card">
+                            <div class="metric-head"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#disk"></use></svg>Disk I/O</span><em>read</em></div>
+                            <strong class="metric-value metric-value-small" id="diskReadValue">—</strong>
+                            <div class="metric-track"><i id="diskIOBar"></i></div>
+                            <div class="metric-meta"><span>write <b id="diskWriteValue">—</b></span><span>live throughput</span></div>
+                        </article>
+                    </div>
+
+                    <article class="panel storage-panel" id="storage">
                         <div class="panel-heading"><h3>Storage</h3><span id="filesystemState">loading</span></div>
                         <div class="storage-disks" id="filesystemCards"><div class="empty-state">Loading disks…</div></div>
                         <details class="storage-system" id="filesystemSystem" hidden>
@@ -117,87 +180,21 @@
                             </div>
                         </details>
                     </article>
-
-                    <div class="overview-status-grid" aria-label="Operational summary">
-                        <a class="panel overview-status-card" id="overviewContainerCard" href="#containers" data-state="unknown">
-                            <span>Containers</span><strong id="overviewContainerValue">—</strong><small id="overviewContainerDetail">checking telemetry</small>
-                        </a>
-                        <a class="panel overview-status-card" id="overviewServiceCard" href="#services" data-state="unknown">
-                            <span>Services</span><strong id="overviewServiceValue">—</strong><small id="overviewServiceDetail">checking systemd</small>
-                        </a>
-                        <a class="panel overview-status-card" id="overviewAlertCard" href="#alerts" data-state="unknown">
-                            <span>Alerts</span><strong id="overviewAlertValue">—</strong><small id="overviewAlertDetail">checking recent alerts</small>
-                        </a>
-                    </div>
-                </section>
-
-                <section class="dashboard-section" id="performance">
-                    <div class="section-title">
-                        <h2>Performance history</h2>
-                        <span id="sampleCount">0 samples · 1h window</span>
-                    </div>
-                    <div class="secondary-metric-grid">
-                        <article class="metric-card" id="swapCard">
-                            <div class="metric-head"><span>Swap</span><em id="swapState">Normal</em></div>
-                            <strong class="metric-value metric-value-small" id="swapValue">0.0%</strong>
-                            <div class="metric-track"><i id="swapBar"></i></div>
-                            <div class="metric-meta"><span>used <b id="swapUsed">—</b></span><span>total <b id="swapTotal">—</b></span></div>
-                        </article>
-                        <article class="metric-card" title="Sum of the selected host interface counters; includes virtual interfaces when no filter is configured">
-                            <div class="metric-head"><span>Network traffic</span><em>cumulative</em></div>
-                            <strong class="metric-value metric-value-small" id="networkTotal">0 B</strong>
-                            <div class="metric-track"><i id="networkBar"></i></div>
-                            <div class="metric-meta"><span>in <b id="networkInTotal">0 B</b></span><span>out <b id="networkOutTotal">0 B</b></span></div>
-                            <div class="metric-live"><span>live in <b id="networkInRate">0 B/s</b></span><span>out <b id="networkOutRate">0 B/s</b></span></div>
-                        </article>
-                        <article class="metric-card">
-                            <div class="metric-head"><span>Disk I/O</span><em>I/O</em></div>
-                            <strong class="metric-value metric-value-small" id="diskReadValue">0 B/s</strong>
-                            <div class="metric-track"><i id="diskIOBar"></i></div>
-                            <div class="metric-meta"><span>write <b id="diskWriteValue">0 B/s</b></span><span>live throughput</span></div>
-                        </article>
-                    </div>
-                    <div class="performance-grid">
-                        <article class="panel chart-panel">
-                            <div class="panel-heading">
-                                <h3>Resource timeline</h3>
-                                <div class="chart-controls">
-                                    <div class="series-controls" aria-label="Visible chart series">
-                                        <button class="series-button active cpu" type="button" data-series="0">CPU</button>
-                                        <button class="series-button active memory" type="button" data-series="1">RAM</button>
-                                        <button class="series-button disk" type="button" data-series="2">Root disk</button>
-                                        <button class="series-button active swap" type="button" data-series="3">Swap</button>
-                                        <button class="series-button net" type="button" data-series="4">Net in</button>
-                                        <button class="series-button net" type="button" data-series="5">Net out</button>
-                                    </div>
-                                    <div class="range-controls" aria-label="Chart time range">
-                                        <button class="range-button active" type="button" data-range="1h">1H</button>
-                                        <button class="range-button" type="button" data-range="6h">6H</button>
-                                        <button class="range-button" type="button" data-range="24h">24H</button>
-                                        <button class="range-button" type="button" data-range="7d">7D</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="chart-wrap"><canvas id="metricsChart"></canvas></div>
-                        </article>
-
-                        <article class="panel machine-panel">
-                            <div class="panel-heading"><h3>Machine</h3></div>
-                            <dl class="machine-list">
-                                <div><dt>CPU model</dt><dd id="cpuModel">—</dd></div>
-                                <div><dt>Operating system</dt><dd id="osName">—</dd></div>
-                                <div><dt>Kernel</dt><dd id="kernelVersion">—</dd></div>
-                                <div><dt>Uptime</dt><dd id="uptime">—</dd></div>
-                                <div><dt>Processes</dt><dd id="processCount">—</dd></div>
-                                <div><dt>System state</dt><dd><span class="status-label" id="systemState">Checking</span></dd></div>
-                            </dl>
-                        </article>
-                    </div>
                 </section>
 
                 <section class="dashboard-section" id="containers">
                     <div class="section-title">
                         <h2>Containers</h2>
+                        <label class="interval-control" for="containerInterval" title="Docker container collection interval">
+                            <span>Interval</span>
+                            <select id="containerInterval" disabled aria-label="Container collection interval">
+                                <option value="15">15s</option>
+                                <option value="30" selected>30s</option>
+                                <option value="45">45s</option>
+                                <option value="60">1m</option>
+                                <option value="120">2m</option>
+                            </select>
+                        </label>
                         <span id="containerCollectionState">optional Docker telemetry · loading</span>
                     </div>
                     <div class="container-summary-grid" aria-label="Container totals">
@@ -312,7 +309,7 @@
                     </div>
                 </section>
 
-                <section class="dashboard-section" id="notifications">
+                <section class="dashboard-section" id="notifications" lang="tr">
                     <div class="section-title"><h2>Telegram bildirimleri</h2><span>Sentinel entegrasyonu</span></div>
                     <article class="panel">
                         <div class="panel-heading">
@@ -354,17 +351,17 @@
         </div>
     </div>
 
-    <dialog class="account-dialog" id="accountDialog">
+    <dialog class="account-dialog" id="accountDialog" aria-labelledby="passwordTitle">
         <form method="dialog" class="dialog-card" id="passwordForm">
             <div class="dialog-heading">
-                <div><span class="eyebrow">Account security</span><h2>Change password</h2></div>
-                <button class="icon-button" value="cancel" aria-label="Close">×</button>
+                <div><span class="eyebrow">Account security</span><h2 id="passwordTitle">Change password</h2></div>
+                <button class="icon-button" type="button" value="cancel" aria-label="Close">×</button>
             </div>
             <p>Changing your password signs out every active Sentinel session.</p>
             <label>Current password<input id="currentPassword" type="password" autocomplete="current-password" required></label>
             <label>New password<input id="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required></label>
             <div class="form-message" id="passwordMessage" role="status"></div>
-            <div class="dialog-actions"><button value="cancel">Cancel</button><button class="primary-button" id="savePasswordButton" type="submit">Update password</button></div>
+            <div class="dialog-actions"><button type="button" value="cancel">Cancel</button><button class="primary-button" id="savePasswordButton" type="submit">Update password</button></div>
         </form>
     </dialog>
 </body>

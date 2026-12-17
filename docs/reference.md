@@ -125,8 +125,13 @@ her zaman dilimindeki geçerli değerlerin ortalamasını verir.
 
 Gruplama ölçüm sıklığını artırmaz. Eksik işaretlenen ölçümler SQL `NULL` olarak saklanır.
 Bir dilimdeki bütün değerler eksikse o alan grafikte boş gösterilir. Hiç örnek
-olmayan dilimler sorguda satır üretmez. Canlı eklemede ayrıca
-[aynı dakikadaki ölçümler atlanabilir](assessment.md#s05-canlı-grafik-ve-zaman-aralığı).
+olmayan dilimler sorguda satır üretmez.
+
+**Performance** grafiğinde `1h` seçiliyken panel her 30 saniyede bir canlı
+ölçümü ekler ve beş dakikada bir geçmişi yeniden okur. Aynı zaman damgası
+yalnız bir kez sayılır. Canlı ölçüm varsa karşılık gelen 10 saniyelik geçmiş
+dilimi ayrıca çizilmez. `6h`, `24h` ve `7d` için panel sırasıyla 1, 5 ve
+30 dakikada bir geçmişi yeniler. Grafikteki zamanlar tarayıcının yerel saatidir.
 
 Canlı ölçümde `unavailable` listesindeki `network` hem toplamları hem hızları,
 `network_rate` yalnız ağ hızlarını, `disk_io` disk hızlarını geçersiz kılar.
@@ -207,7 +212,7 @@ Okunamayan veya Docker içinden doğru cihaza ulaşılmayan disk `Unavailable` g
 Disk sunucuda bağlıyken konteyneri oluşturun; sonradan eklenen mount görünmüyorsa
 `docker compose up -d --force-recreate sentinel` ile yeniden oluşturun.
 
-**Root disk /** kartı, geçmiş grafikler ve paneldeki disk alarm geçmişi
+**Root disk** kartı, geçmiş grafikler ve paneldeki disk alarm geçmişi
 `/` diskine aittir. Genel sağlık göstergesi ek diskleri de dikkate alır.
 Telegram aynı eşiği ek disklere de uygular. [Kısmi disk hatası](assessment.md#s11-ek-disk-alarmlarının-bağımsızlığı)
 bu bildirimleri etkileyebilir.
