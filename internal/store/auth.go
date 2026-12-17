@@ -93,6 +93,9 @@ func (s *Store) CreateSession(ctx context.Context, session Session) error {
 }
 
 func (s *Store) SessionByTokenHash(ctx context.Context, tokenHash string) (Session, error) {
+	if _, pending := s.pendingLogouts.Load(tokenHash); pending {
+		return Session{}, sql.ErrNoRows
+	}
 	var session Session
 	err := s.db.QueryRowContext(ctx, `
 		SELECT s.token_hash, s.csrf_token, s.expires_at,
@@ -109,7 +112,21 @@ func (s *Store) SessionByTokenHash(ctx context.Context, tokenHash string) (Sessi
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	// Deny further requests even if the database is busy or read-only.
+	s.pendingLogouts.Store(tokenHash, struct{}{})
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
+	if err == nil {
+		s.pendingLogouts.Delete(tokenHash)
+	}
+	return err
+}
+
+func (s *Store) retryPendingLogouts(ctx context.Context) error {
+	var err error
+	s.pendingLogouts.Range(func(key, _ any) bool {
+		err = s.DeleteSession(ctx, key.(string))
+		return err == nil
+	})
 	return err
 }
 

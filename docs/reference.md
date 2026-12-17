@@ -57,6 +57,10 @@ flowchart LR
 - Parola uzunluğu 8 karakter ile bcrypt sınırı olan 72 byte arasındadır.
 - Parola değişimi ve [kullanıcının tüm oturumlarının iptali](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
   tek işlemde kaydedilir. Bu sırada gelen giriş isteği bir saniyelik `Retry-After` ile `429` alabilir.
+- Çıkış yalnız mevcut oturumu iptal eder. Silme hatasında çerez temizlenir,
+  sunucu oturumu bellekte engeller ve saatlik bakımda veya normal kapanışta
+  silmeyi tekrar dener. Silme tamamlanmadan süreç sonlanırsa oturumun süresi
+  dolana kadar yeniden kullanılma riski vardır.
 - `GET /healthz` ve `POST /api/auth/login` oturum istemez. Panel ve diğer
   API uçları oturum gerektirir. [Rota testi](../internal/httpapi/routes_test.go)
   yeni rotaları da bu kurala göre sınar.

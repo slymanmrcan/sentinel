@@ -5,13 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	_ "github.com/duckdb/duckdb-go/v2"
 )
 
 type Store struct {
-	db *sql.DB
+	db             *sql.DB
+	pendingLogouts sync.Map // Token hashes awaiting a successful DELETE.
 }
 
 type User struct {
@@ -143,7 +145,9 @@ func Open(path string) (*Store, error) {
 }
 
 func (s *Store) Close() error {
-	return s.db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return errors.Join(s.retryPendingLogouts(ctx), s.db.Close())
 }
 
 func (s *Store) Health(ctx context.Context) error {

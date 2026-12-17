@@ -32,6 +32,48 @@ func loginTestServer(t *testing.T, trustProxy bool) (*Server, config.Config) {
 	return New(cfg, db, service, monitor.New(db, cfg)), cfg
 }
 
+func TestLogoutRevokesOnlyTheCurrentSessionEvenAfterDisconnect(t *testing.T) {
+	for _, disconnect := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disconnect=%t", disconnect), func(t *testing.T) {
+			server, cfg := loginTestServer(t, false)
+			cookie := routeTestSession(t, server)
+			req := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+			req.AddCookie(cookie)
+			req.Header.Set("X-CSRF-Token", routeTestCSRF)
+			_, other, err := server.auth.Login(t.Context(), req, cfg.AdminLogin, cfg.AdminPassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var response *httptest.ResponseRecorder
+			if disconnect {
+				// Simulate a disconnect after authentication and CSRF validation.
+				principal, err := server.auth.Authenticate(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithCancel(req.Context())
+				cancel()
+				response = httptest.NewRecorder()
+				server.handleLogout(response, req.WithContext(ctx), principal)
+			} else {
+				response = serve(server, req)
+			}
+			cookies := response.Result().Cookies()
+			if response.Code != http.StatusOK || len(cookies) != 1 || cookies[0].Name != auth.CookieName || cookies[0].MaxAge >= 0 {
+				t.Fatalf("expected successful logout and cleared cookie, got status %d", response.Code)
+			}
+			for token, want := range map[string]int{cookie.Value: http.StatusUnauthorized, other: http.StatusOK} {
+				check := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+				check.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+				if got := serve(server, check).Code; got != want {
+					t.Fatalf("session check after logout returned %d, want %d", got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestLogoutClearsCookieOnSessionDeleteFailure(t *testing.T) {
 	server, _ := loginTestServer(t, false)
 	if err := server.store.Close(); err != nil {

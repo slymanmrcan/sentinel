@@ -217,7 +217,7 @@ S09 karşılaştırmasındaki kayıpları açıklamadan görevi kapatma.
 
 **Düzeltme · 12 Aralık 2026.** Önceden parola değişimi ile oturum iptali
 ayrı kaydediliyordu. Ayrıca eski parolayı doğrulayan bir giriş, iptalden sonra
-oturum açabiliyordu. [Panelden değişiklik](../internal/auth/auth.go#L222) ve
+oturum açabiliyordu. [Panelden değişiklik](../internal/auth/auth.go#L225) ve
 [açılış eşitlemesi](../internal/auth/auth.go#L126) artık aynı
 [DuckDB işlemini](../internal/store/auth.go#L57) kullanıyor. Oturum silinemezse
 parola ve profil güncellemesi de geri alınır. Yalnızca profil değişirse
@@ -226,9 +226,6 @@ mevcut oturumlar korunur.
 Parola değişikliği bcrypt işlemlerinden sonra giriş kilidini alır. Devam eden
 giriş bitince o oturum da iptal edilir. Doğrulama sırasında parola değişmişse
 eski özete dayanan güncelleme reddedilir. Şema ve API sözleşmesi değişmedi.
-[Çıkış](../internal/httpapi/server.go#L206) silme hatasında yine çerezi temizleyip
-200 döner. Bu durumda sunucudaki oturum süresi dolana veya iptal edilene kadar
-geçerli kalabilir.
 
 **Doğrulama.** [Eşzamanlı giriş testi](../internal/auth/auth_test.go) eski kodda
 üç denemede de geçerli oturum buldu. Düzeltmeden sonra beş tekrar geçti.
@@ -238,6 +235,19 @@ yeniden açılış ve tekrar deneme](../internal/store/auth_test.go) ve
 `make test`, yarış testleri, vet ve derleme geçti. `make vulncheck` bulgu vermedi.
 S16'daki 12 lint bulgusu sürüyor. Değişen satırlarda yeni bulgu yok.
 İzole Linux arm64 ortamında tüm Go testleri ve derleme geçti. Üretime dağıtılmadı.
+
+**Çıkış düzeltmesi.** Doğrulamadan sonra bağlantı kapandığında eski kod
+silme işlemini iptal ediyor ve aynı çerezle yeni isteği kabul ediyordu.
+[Çıkış](../internal/auth/auth.go#L215) artık kendi iki saniyelik süresini
+kullanıyor. [Store](../internal/store/auth.go#L95) kalıcı silme tamamlanana
+kadar ilgili oturumun özetini bellekte engelliyor. Saatlik bakımda ve
+normal kapanışta silme tekrar deneniyor. Kalıcı silme gerçekleşmeden süreç
+sonlanırsa eski çerez kalan süresi boyunca yeniden geçerli olabilir.
+
+**Regresyon testleri.** Bağlantı koptuğunda ve normal çıkışta eski çerez
+401 aldı, diğer oturum 200 aldı. Başarısız silmede DuckDB satırı hâlâ
+varken oturum reddedildi. Bakım ve kapanış sonrası aynı veritabanı
+yeniden açıldığında her iki silme de kalıcıydı.
 
 **Opus taraması.** [Yarış durumu, atomiklik ve çıkış](#opus-s03-oturum-bulguları).
 

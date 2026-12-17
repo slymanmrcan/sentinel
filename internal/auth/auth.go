@@ -216,7 +216,10 @@ func (s *Service) Logout(ctx context.Context, tokenHash string) error {
 	if tokenHash == "" {
 		return nil
 	}
-	return s.store.DeleteSession(ctx, tokenHash)
+	// A disconnect after authentication must not cancel session revocation.
+	deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return s.store.DeleteSession(deleteCtx, tokenHash)
 }
 
 func (s *Service) ChangePassword(ctx context.Context, principal Principal, currentPassword, newPassword string) error {

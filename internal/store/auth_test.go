@@ -2,11 +2,70 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 )
+
+func TestFailedLogoutBlocksSessionAfterDatabaseRecovery(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "logout.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	user := User{ID: "user", Login: "admin", PasswordHash: "hash", Role: "admin", CreatedAt: time.Now()}
+	if err := db.CreateUser(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"logout", "other"} {
+		if err := db.CreateSession(ctx, Session{User: user, TokenHash: token, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Fail the delete without affecting reads or the other session.
+	failed, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := db.DeleteSession(failed, "logout"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected a failed delete, got %v", err)
+	}
+	var count int
+	if err := db.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions").Scan(&count); err != nil || count != 2 {
+		t.Fatalf("expected both rows to survive the failed delete, got %d: %v", count, err)
+	}
+	if _, err := db.SessionByTokenHash(ctx, "logout"); !IsNotFound(err) {
+		t.Fatalf("a logged-out token was accepted after recovery: %v", err)
+	}
+	if _, err := db.SessionByTokenHash(ctx, "other"); err != nil {
+		t.Fatalf("unrelated session denied: %v", err)
+	}
+	if err := db.Prune(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions WHERE token_hash = 'logout'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("pending logout was not persisted, count %d: %v", count, err)
+	}
+	// A graceful shutdown should also flush a failure before the next prune.
+	if err := db.DeleteSession(failed, "other"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected a failed delete, got %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	for _, token := range []string{"logout", "other"} {
+		if _, err := reopened.SessionByTokenHash(ctx, token); !IsNotFound(err) {
+			t.Fatalf("logged-out session survived graceful shutdown: %v", err)
+		}
+	}
+}
 
 func TestUpdateCredentialsRollsBackOnRevocationFailure(t *testing.T) {
 	ctx := t.Context()

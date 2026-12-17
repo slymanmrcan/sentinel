@@ -267,6 +267,7 @@ func closeRows(rows *sql.Rows, err *error) {
 }
 
 func (s *Store) Prune(ctx context.Context) error {
+	logoutErr := s.retryPendingLogouts(ctx)
 	statements := []string{
 		`DELETE FROM metrics WHERE ts < now() - INTERVAL 30 DAY`,
 		`DELETE FROM logs WHERE ts < now() - INTERVAL 7 DAY`,
@@ -277,8 +278,8 @@ func (s *Store) Prune(ctx context.Context) error {
 	}
 	for _, statement := range statements {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
-			return err
+			return errors.Join(logoutErr, err)
 		}
 	}
-	return nil
+	return logoutErr
 }
