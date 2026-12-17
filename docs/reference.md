@@ -14,6 +14,7 @@ sentinel/
 │   ├── httpapi/             # Router, middleware ve HTTP handler'ları
 │   ├── monitor/             # Host collector, anomaly ve alert engine
 │   ├── notify/              # Telegram outbox, bildirim durumu ve zamanlama
+│   ├── recovery/            # Arka plan döngülerinde panic koruması
 │   └── store/               # DuckDB migration ve sorguları
 ├── web/                     # Binary içine gömülen UI dosyaları
 ├── Dockerfile
@@ -102,6 +103,10 @@ reverse proxy arkasında tutun.
 | `200 OK` | Veritabanı sorgusu ve son host örneği kontrolleri geçti. |
 
 Kısmi sensör kaybı, Docker, systemd ve Telegram hataları tek başına 503 üretmez.
+Host ölçümü, container ve Telegram döngülerindeki panic süreci kapatmaz.
+Yığın bilgisi her döngü için dakikada en fazla bir kez `recovered from panic`
+ile loglanır. Host ölçümü sürekli başarısız olursa son örnek eskir ve
+`503 telemetry unavailable` döner.
 Eksik alanlar için `/api/metrics/realtime` yanıtındaki `unavailable` listesini
 ve ilgili panel kartını kontrol et.
 

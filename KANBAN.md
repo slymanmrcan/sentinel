@@ -51,6 +51,9 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 - [S18 · Rota yetkilendirme testi](docs/assessment.md#s18-rota-yetkilendirme-testi)
   · P2 · Test · Tamamlandı · 23 korumalı rota oturumsuz 401, altı yazma rotası
   CSRF veya origin hatasında 403. Üç bozma denemesi yakalandı.
+- [S19 · Arka plan görevlerinde panic](docs/assessment.md#s19-arka-plan-görevlerinde-panic)
+  · P1 · Dayanıklılık · Tamamlandı · Panic sonrası host, container ve Telegram
+  döngüleri sürüyor. Log dakikada bir, token maskeli. Linux'ta denenmedi.
 
 ## Güncelleme kuralı
 

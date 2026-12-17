@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"log"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/slymanmrcan/sentinel/internal/config"
 	"github.com/slymanmrcan/sentinel/internal/monitor"
+	"github.com/slymanmrcan/sentinel/internal/recovery"
 	"github.com/slymanmrcan/sentinel/internal/store"
 )
 
@@ -112,10 +114,13 @@ type Engine struct {
 	lastTest                time.Time
 	services                monitor.SystemdSnapshot
 	ssh                     *monitor.SSHJournal
+	// A panicking event or delivery is recovered so notifications keep flowing.
+	panics, sendPanics recovery.Guard
 }
 
 func New(cfg config.Config, db repository, src source) *Engine {
 	e := &Engine{cfg: cfg.Telegram, db: db, source: src, status: Status{Enabled: cfg.Telegram.Enabled, SSH: "Kapalı"}}
+	e.panics.Name, e.sendPanics.Name = "Telegram notifications", "Telegram delivery"
 	if !e.cfg.Enabled {
 		return e
 	}
@@ -130,6 +135,11 @@ func New(cfg config.Config, db repository, src source) *Engine {
 	e.failures = make(chan failure, 256)
 	e.tests = make(chan struct{}, 1)
 	e.sender = newSender(e.cfg.Token, e.cfg.ChatID)
+	// The bot token is part of the request URL; keep it out of panic logs.
+	redact := func(format string, v ...any) {
+		log.Print(strings.ReplaceAll(fmt.Sprintf(format, v...), e.cfg.Token, "<redacted>"))
+	}
+	e.panics.Logf, e.sendPanics.Logf = redact, redact
 	e.p.Alarms = make(map[string]alarm)
 	e.counters = make(map[string]*bucket)
 	if e.cfg.SSHEnabled {
@@ -289,7 +299,7 @@ func (e *Engine) Run(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case m := <-jobs:
-				r := e.sender.send(ctx, m)
+				r := e.deliver(ctx, m)
 				select {
 				case results <- r:
 				case <-ctx.Done():
@@ -303,85 +313,108 @@ func (e *Engine) Run(ctx context.Context) {
 	defer tick.Stop()
 	serviceTick := time.NewTicker(time.Minute)
 	defer serviceTick.Stop()
-	e.load(ctx)
-	// Shared cache, independent of browser presence. Calls are bounded by systemctl timeout.
-	e.checkServices(ctx, time.Now())
-	if e.ssh != nil {
-		e.checkSSH(ctx, time.Now())
-	}
+	e.panics.Do(func() {
+		e.load(ctx)
+		// Shared cache, independent of browser presence. Calls are bounded by systemctl timeout.
+		e.checkServices(ctx, time.Now())
+		if e.ssh != nil {
+			e.checkSSH(ctx, time.Now())
+		}
+	})
 	for {
-		select {
-		case <-ctx.Done():
-			if e.loaded {
-				saveCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				e.save(saveCtx)
-				cancel()
-			}
+		stop := false
+		panicked := e.panics.Do(func() { stop = e.step(ctx, jobs, results, tick.C, serviceTick.C) })
+		// A panic during shutdown must not retry the final save forever.
+		if stop || (panicked && ctx.Err() != nil) {
 			return
-		case s := <-e.samples:
-			if e.loaded {
-				now := time.Now()
-				e.refreshCPUReference(ctx, s, now)
-				e.evaluate(s, time.Now())
-			}
-		case f := <-e.failures:
-			if e.loaded {
-				e.failure(f)
-			}
-		case <-e.tests:
-			now := time.Now()
-			if e.loaded && now.Sub(e.lastTest) >= time.Minute {
-				e.enqueue("test", "Sentinel: Telegram test bildirimi.", 1, now, 0)
-				e.lastTest = now
-			}
-		case r := <-results:
-			e.complete(r, time.Now())
-			e.inflight = ""
-		case now := <-serviceTick.C:
-			e.checkServices(ctx, now)
-			if e.ssh != nil {
-				e.checkSSH(ctx, now)
-			}
-			e.pruneCounters(now)
-		case now := <-tick.C:
-			if !e.loaded {
-				if !e.load(ctx) {
-					continue
-				}
-			}
-			e.prune(now)
-			e.schedule(now)
-			if n := e.dropped.Swap(0); n > 0 {
-				e.p.Dropped += n
-				e.dirty = true
-			}
-			saved := e.save(ctx)
-			if saved && e.inflight == "" && !now.Before(e.p.NextSend) {
-				if m, ok := e.next(now); ok {
-					// Persist the attempt and global rate limit before the network request.
-					e.p.NextSend = now.Add(3 * time.Second)
-					for i := range e.p.Queue {
-						if e.p.Queue[i].ID == m.ID {
-							e.p.Queue[i].Attempts++
-							e.p.Queue[i].Next = now.Add(30 * time.Second)
-							m = e.p.Queue[i]
-							break
-						}
-					}
-					e.dirty = true
-					if e.save(ctx) {
-						select {
-						case jobs <- m:
-							e.inflight = m.ID
-						case <-ctx.Done():
-							return
-						}
-					}
-				}
-			}
-			e.publish()
 		}
 	}
+}
+
+// step handles one event of Run and reports whether Run should return.
+func (e *Engine) step(ctx context.Context, jobs chan<- message, results <-chan delivery, tick, serviceTick <-chan time.Time) bool {
+	select {
+	case <-ctx.Done():
+		if e.loaded {
+			saveCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			e.save(saveCtx)
+			cancel()
+		}
+		return true
+	case s := <-e.samples:
+		if e.loaded {
+			now := time.Now()
+			e.refreshCPUReference(ctx, s, now)
+			e.evaluate(s, time.Now())
+		}
+	case f := <-e.failures:
+		if e.loaded {
+			e.failure(f)
+		}
+	case <-e.tests:
+		now := time.Now()
+		if e.loaded && now.Sub(e.lastTest) >= time.Minute {
+			e.enqueue("test", "Sentinel: Telegram test bildirimi.", 1, now, 0)
+			e.lastTest = now
+		}
+	case r := <-results:
+		// Clear first: a panic while recording the result must not block later sends.
+		e.inflight = ""
+		e.complete(r, time.Now())
+	case now := <-serviceTick:
+		e.checkServices(ctx, now)
+		if e.ssh != nil {
+			e.checkSSH(ctx, now)
+		}
+		e.pruneCounters(now)
+	case now := <-tick:
+		if !e.loaded {
+			if !e.load(ctx) {
+				return false
+			}
+		}
+		e.prune(now)
+		e.schedule(now)
+		if n := e.dropped.Swap(0); n > 0 {
+			e.p.Dropped += n
+			e.dirty = true
+		}
+		saved := e.save(ctx)
+		if saved && e.inflight == "" && !now.Before(e.p.NextSend) {
+			if m, ok := e.next(now); ok {
+				// Persist the attempt and global rate limit before the network request.
+				e.p.NextSend = now.Add(3 * time.Second)
+				for i := range e.p.Queue {
+					if e.p.Queue[i].ID == m.ID {
+						e.p.Queue[i].Attempts++
+						e.p.Queue[i].Next = now.Add(30 * time.Second)
+						m = e.p.Queue[i]
+						break
+					}
+				}
+				e.dirty = true
+				if e.save(ctx) {
+					select {
+					case jobs <- m:
+						e.inflight = m.ID
+					case <-ctx.Done():
+						return true
+					}
+				}
+			}
+		}
+		e.publish()
+	}
+	return false
+}
+
+// deliver sends one message. A panic becomes a retryable failure so the
+// coordinator clears the in-flight message instead of waiting forever.
+func (e *Engine) deliver(ctx context.Context, m message) (result delivery) {
+	if e.sendPanics.Do(func() { result = e.sender.send(ctx, m) }) {
+		result = delivery{ID: m.ID, Error: "Telegram gönderiminde iç hata (teslimat belirsiz)"}
+	}
+	return result
 }
 
 func (e *Engine) enqueue(key, text string, priority int, now time.Time, seq uint64) bool {

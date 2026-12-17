@@ -17,6 +17,7 @@ import (
 	"github.com/shirou/gopsutil/v3/mem"
 	gnet "github.com/shirou/gopsutil/v3/net"
 	"github.com/slymanmrcan/sentinel/internal/config"
+	"github.com/slymanmrcan/sentinel/internal/recovery"
 	"github.com/slymanmrcan/sentinel/internal/store"
 )
 
@@ -43,6 +44,12 @@ type Collector struct {
 	intervalSet  chan struct{}
 	lastAnomaly  map[string]time.Time
 	lastAlert    map[string]time.Time
+
+	// Host sampling period; tests shorten it.
+	sampleInterval time.Duration
+	// A panicking iteration is recovered so the loops keep running.
+	collectPanics   recovery.Guard
+	containerPanics recovery.Guard
 }
 
 // Each pair holds RX/TX or read/write bytes for one device. Comparing devices
@@ -72,8 +79,11 @@ func New(dataStore *store.Store, cfg config.Config) *Collector {
 			Enabled: containerEnabled, Message: "Container metrics are disabled",
 			IntervalSec: int(interval / time.Second), Containers: []ContainerMetric{},
 		},
-		lastAnomaly: make(map[string]time.Time),
-		lastAlert:   make(map[string]time.Time),
+		lastAnomaly:     make(map[string]time.Time),
+		lastAlert:       make(map[string]time.Time),
+		sampleInterval:  30 * time.Second,
+		collectPanics:   recovery.Guard{Name: "telemetry loop"},
+		containerPanics: recovery.Guard{Name: "container loop"},
 	}
 }
 
@@ -81,8 +91,8 @@ func (c *Collector) Start(ctx context.Context) {
 	containerDone := make(chan struct{})
 	go func() { defer close(containerDone); c.runContainers(ctx) }()
 	defer func() { <-containerDone }()
-	c.collect(ctx)
-	ticker := time.NewTicker(30 * time.Second)
+	c.collectPanics.Do(func() { c.collect(ctx) })
+	ticker := time.NewTicker(c.sampleInterval)
 	defer ticker.Stop()
 	pruneTicker := time.NewTicker(time.Hour)
 	defer pruneTicker.Stop()
@@ -92,17 +102,19 @@ func (c *Collector) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			c.collect(ctx)
+			c.collectPanics.Do(func() { c.collect(ctx) })
 		case <-pruneTicker.C:
-			if err := c.store.Prune(ctx); err != nil {
-				log.Printf("telemetry prune failed: %v", err)
-			}
+			c.collectPanics.Do(func() {
+				if err := c.store.Prune(ctx); err != nil {
+					log.Printf("telemetry prune failed: %v", err)
+				}
+			})
 		}
 	}
 }
 
 func (c *Collector) runContainers(ctx context.Context) {
-	c.collectContainers(ctx)
+	c.containerPanics.Do(func() { c.collectContainers(ctx) })
 	timer := time.NewTimer(c.ContainerInterval())
 	defer timer.Stop()
 	for {
@@ -110,7 +122,7 @@ func (c *Collector) runContainers(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			c.collectContainers(ctx)
+			c.containerPanics.Do(func() { c.collectContainers(ctx) })
 			timer.Reset(c.ContainerInterval())
 		case <-c.intervalSet:
 			timer.Stop()

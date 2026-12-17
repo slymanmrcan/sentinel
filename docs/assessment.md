@@ -451,6 +451,44 @@ kez tekrarlandı.
 koruması testinden geçmeli. Rota kaydı `server.go` dışına taşınırsa test de
 güncellenmeli.
 
+### S19 Arka plan görevlerinde panic
+
+**Yerel deney · 18 Aralık 2026.** Arka plan döngülerinde panic koruması
+yoktu. Regresyon testleri düzeltmeden önce üç farklı sonuç gösterdi.
+
+| Döngü | Düzeltme öncesi |
+|---|---|
+| Container toplama | Süreç çöktü. |
+| Host ölçümü | Süreç çökmedi. Kapanış beklemesi panic'i tuttu ve döngü durdu. `/healthz` 90 saniye sonra 503 döner. Docker sağlıksız container'ı yeniden başlatmaz. |
+| Telegram | Aynı nedenle bildirimler sessizce durdu. Panic yalnız kapanışta görüldü. |
+
+**Çözüm.** [Kurtarma paketi](../internal/recovery/recovery.go) bir adımı
+çalıştırır, panic'i yakalar ve yığın bilgisiyle loglar. Aynı döngü için log
+dakikada en fazla bir kez yazılır. Sonraki kayıt atlanan sayıyı verir. Host
+ölçümü, veri temizliği, container toplama, container istatistik istekleri,
+Telegram olay döngüsü ve gönderimi korunur. Gönderimdeki panic tekrar
+denenebilir hataya dönüşür ve gönderim sırası serbest kalır. Telegram
+loglarında bot token'ı maskelenir. Container istatistik kilidi `defer` ile
+bırakılır. Ölçüm, API ve veri biçimi değişmedi. HTTP handler panic'lerini
+Go'nun HTTP sunucusu zaten yakalıyor.
+
+**Doğrulama.** Container döngüsü, host ölçümü, Telegram başlangıcı, olay
+döngüsü ve gönderimi için testler eklendi. Düzeltmeden önce container ve host
+testleri süreci çökertti. Telegram testi teslimat beklerken başarısız oldu.
+Düzeltmeden sonra panic'ten sonraki tur çalıştı ve panic logda görüldü.
+`gofmt`, `go vet`, `go test ./...`, yarış testleri, 14 panel testi ve
+`make build` macOS arm64 üzerinde geçti. Yeni testler yarış testiyle beş kez
+tekrarlandı. Linux ve Docker imajında denenmedi. Üretime dağıtılmadı.
+
+**Kalan risk.** Tekrarlayan panic süreci açık tutar, ölçümü veya bildirimi
+düzeltmez. Host ölçümünde `/healthz` 503 döner. Telegram için ayrı bir durum
+alanı yok. Yalnız log ve teslimat zamanları görünür. Bağımsız izleme
+[S14](#s14-bağımsız-erişilebilirlik-takibi) kapsamında.
+
+**Kabul.** Bir turdaki panic süreci kapatmamalı ve döngüyü durdurmamalı.
+Sonraki tur çalışmalı. Panic yığın bilgisiyle loglanmalı. Tekrarlar logu
+doldurmamalı. Token loga yazılmamalı.
+
 ## Opus taraması
 
 **12 Aralık 2026 · Claude Opus 5.5 · Kaynak `241b32d` · Statik inceleme.**

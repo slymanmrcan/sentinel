@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/slymanmrcan/sentinel/internal/config"
+	"github.com/slymanmrcan/sentinel/internal/recovery"
 )
 
 const maxContainerResponseBytes = 8 << 20
@@ -69,6 +70,8 @@ type dockerContainerSource struct {
 	client     *http.Client
 	previousMu sync.Mutex
 	previous   map[string]dockerCPUStats
+	// Recovers a panicking stats request; other containers keep their stats.
+	statsPanics recovery.Guard
 }
 
 type dockerContainer struct {
@@ -113,8 +116,9 @@ func newContainerSource(cfg config.Config) (containerSource, bool) {
 	}
 	if cfg.ContainerAPIURL != "" {
 		return &dockerContainerSource{
-			baseURL: cfg.ContainerAPIURL,
-			client:  &http.Client{Timeout: 8 * time.Second},
+			baseURL:     cfg.ContainerAPIURL,
+			client:      &http.Client{Timeout: 8 * time.Second},
+			statsPanics: recovery.Guard{Name: "container stats"},
 		}, true
 	}
 	transport := &http.Transport{
@@ -124,8 +128,9 @@ func newContainerSource(cfg config.Config) (containerSource, bool) {
 		},
 	}
 	return &dockerContainerSource{
-		baseURL: "http://docker",
-		client:  &http.Client{Transport: transport, Timeout: 8 * time.Second},
+		baseURL:     "http://docker",
+		client:      &http.Client{Transport: transport, Timeout: 8 * time.Second},
+		statsPanics: recovery.Guard{Name: "container stats"},
 	}, true
 }
 
@@ -160,40 +165,48 @@ func (s *dockerContainerSource) Collect(ctx context.Context) ([]ContainerMetric,
 				return
 			}
 			defer func() { <-semaphore }()
-			var stats dockerStats
-			path := "/containers/" + url.PathEscape(container.ID) + "/stats?stream=false&one-shot=true"
-			if err := s.getJSON(ctx, path, &stats); err != nil {
-				errorsByIndex[index] = fmt.Errorf("stats for container %s: %w", shortContainerID(container.ID), err)
-				return
+			panicked := s.statsPanics.Do(func() {
+				var stats dockerStats
+				path := "/containers/" + url.PathEscape(container.ID) + "/stats?stream=false&one-shot=true"
+				if err := s.getJSON(ctx, path, &stats); err != nil {
+					errorsByIndex[index] = fmt.Errorf("stats for container %s: %w", shortContainerID(container.ID), err)
+					return
+				}
+				statsByIndex[index] = stats
+			})
+			if panicked {
+				errorsByIndex[index] = fmt.Errorf("stats for container %s: internal error", shortContainerID(container.ID))
 			}
-			statsByIndex[index] = stats
 		}()
 	}
 	waitGroup.Wait()
 	result := make([]ContainerMetric, len(containers))
-	s.previousMu.Lock()
-	nextPrevious := make(map[string]dockerCPUStats, len(containers))
-	for index, container := range containers {
-		if container.State != "running" || errorsByIndex[index] != nil {
-			result[index] = containerMetricFromDocker(container, dockerStats{})
-			result[index].StatsAvailable = false
-			if errorsByIndex[index] != nil {
-				result[index].StatsMessage = "Stats unavailable"
+	func() {
+		s.previousMu.Lock()
+		// Deferred so a recovered panic cannot block the next collection.
+		defer s.previousMu.Unlock()
+		nextPrevious := make(map[string]dockerCPUStats, len(containers))
+		for index, container := range containers {
+			if container.State != "running" || errorsByIndex[index] != nil {
+				result[index] = containerMetricFromDocker(container, dockerStats{})
+				result[index].StatsAvailable = false
+				if errorsByIndex[index] != nil {
+					result[index].StatsMessage = "Stats unavailable"
+				}
+				continue
 			}
-			continue
+			stats := statsByIndex[index]
+			previous, ok := s.previous[container.ID]
+			if !ok {
+				previous = stats.CPUStats
+			}
+			stats.PreCPUStats = previous
+			result[index] = containerMetricFromDocker(container, stats)
+			result[index].CPUAvailable = ok && stats.CPUStats.CPUUsage.TotalUsage >= previous.CPUUsage.TotalUsage && stats.CPUStats.SystemCPUUsage > previous.SystemCPUUsage
+			nextPrevious[container.ID] = stats.CPUStats
 		}
-		stats := statsByIndex[index]
-		previous, ok := s.previous[container.ID]
-		if !ok {
-			previous = stats.CPUStats
-		}
-		stats.PreCPUStats = previous
-		result[index] = containerMetricFromDocker(container, stats)
-		result[index].CPUAvailable = ok && stats.CPUStats.CPUUsage.TotalUsage >= previous.CPUUsage.TotalUsage && stats.CPUStats.SystemCPUUsage > previous.SystemCPUUsage
-		nextPrevious[container.ID] = stats.CPUStats
-	}
-	s.previous = nextPrevious
-	s.previousMu.Unlock()
+		s.previous = nextPrevious
+	}()
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].CPUPercent == result[j].CPUPercent {
 			return result[i].Name < result[j].Name
