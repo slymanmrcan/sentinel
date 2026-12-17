@@ -427,6 +427,30 @@ görünüm doğrulanmadı. Üretime dağıtılmadı.
 taşıyan metinler 4,5:1 kontrastı geçmeli. 320 px ve üzerinde yatay kaydırma
 olmamalı. Mevcut panel testleri korunmalı.
 
+### S18 Rota yetkilendirme testi
+
+**Kod · 18 Aralık 2026.** 25 HTTP rotasından 18'inin HTTP düzeyinde testi
+yoktu. Yeni bir rotanın `requireAuth` olmadan eklenmesini yakalayan kontrol
+de yoktu.
+
+**Çözüm.** [Rota testi](../internal/httpapi/routes_test.go) kayıtlı rotaları
+[sunucu kaynağındaki](../internal/httpapi/server.go) `routes()` kayıtlarından
+okur. Açık listede yalnız `/healthz`, giriş ve statik dosyalar var. Diğer 23
+rota oturumsuz ve sahte çerezle 401 döndürmeli. Altı yazma rotası eksik veya
+yanlış CSRF belirteci ve farklı origin ile 403 döndürmeli. Reddedilen istekler
+oturumu ve olay geçmişini değiştirmemeli. Geçerli oturumla 17 okuma rotası
+yanıt vermeli. Oturumsuz panel isteği `/login` adresine yönlenmeli. Uygulama
+kodu değişmedi.
+
+**Doğrulama.** 46 alt test geçti. Üç hata geçici olarak denendi: mevcut bir
+rotadan `requireAuth` kaldırıldı, korumasız yeni rota eklendi ve CSRF
+kontrolü kapatıldı. Test üçünü de yakaladı. Yeni testler yarış testiyle beş
+kez tekrarlandı.
+
+**Kabul.** Açık listeye bilinçli eklenmeyen her yeni rota oturum ve yazma
+koruması testinden geçmeli. Rota kaydı `server.go` dışına taşınırsa test de
+güncellenmeli.
+
 ## Opus taraması
 
 **12 Aralık 2026 · Claude Opus 5.5 · Kaynak `241b32d` · Statik inceleme.**

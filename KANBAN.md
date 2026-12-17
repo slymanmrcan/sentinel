@@ -47,7 +47,10 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
   · P2 · Kod kalitesi · Karar bekliyor · S02 öncesi ve sonrası aynı 12 bulgu.
 - [S17 · Panel okunabilirliği](docs/assessment.md#s17-panel-okunabilirliği)
   · P2 · Panel · Tamamlandı · En küçük yazı 11 px, metin kontrastı en az 4,5:1,
-  320 px ve üzerinde yatay taşma yok. Yerelde doğrulandı, üretime dağıtılmadı.
+  320 px ve üzerinde yatay taşma yok. `8d268c7` · Yerelde doğrulandı, üretime dağıtılmadı.
+- [S18 · Rota yetkilendirme testi](docs/assessment.md#s18-rota-yetkilendirme-testi)
+  · P2 · Test · Tamamlandı · 23 korumalı rota oturumsuz 401, altı yazma rotası
+  CSRF veya origin hatasında 403. Üç bozma denemesi yakalandı.
 
 ## Güncelleme kuralı
 
