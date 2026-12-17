@@ -224,6 +224,7 @@ ve [CI](../.github/workflows/ci.yml) kapsamını açıklar. Çalışan kurulumda
 - Anomalies: 30 gün
 - Alert events: 30 gün
 - System events/logs: 7 gün
+- Container stdout/stderr logu: Docker `json-file`, en fazla 3 × 10 MB
 - Süresi biten sessions: saatlik temizlenir
 
 `data/`, `metrics.db`, DuckDB WAL dosyaları, `.env` ve binary çıktıları Git’e

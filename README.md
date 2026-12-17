@@ -125,6 +125,8 @@ veritabanı sorunu varsa logları kontrol et.
 | Telegram test mesajı | `docker compose exec sentinel /app/sentinel telegram-test` |
 
 `docker compose restart` yeni `.env` değerlerini container'a aktarmaz.
+Docker bu container için en fazla 3 × 10 MB log tutar, en eskisini siler.
+Container yeniden oluşturulunca eski logları da silinir.
 Veriler sunucuda `./data` dizininde saklanır. Yedek alırken önce Sentinel'i durdur,
 `data/` dizininin tamamını kopyala, sonra `docker compose up -d` ile başlat.
 

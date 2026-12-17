@@ -23,7 +23,7 @@ clean:
 test:
 	@echo "Running Go tests..."
 	go test ./...
-	node --test tests/dashboard.test.cjs
+	node --test tests/dashboard.test.cjs tests/deployment.test.cjs
 
 fmt:
 	@echo "Formatting Go code..."

@@ -489,6 +489,41 @@ alanı yok. Yalnız log ve teslimat zamanları görünür. Bağımsız izleme
 Sonraki tur çalışmalı. Panic yığın bilgisiyle loglanmalı. Tekrarlar logu
 doldurmamalı. Token loga yazılmamalı.
 
+### S20 Container log sınırı
+
+**Kod · 18 Aralık 2026.** Compose dosyasında log ayarı yoktu. Docker'ın
+varsayılan `json-file` sürücüsü sunucuda başka ayar yoksa logu sınırsız
+büyütür. Sentinel `/healthz` dışındaki her API isteğini logluyor. Açık bir
+panel sekmesi dakikada yaklaşık 14 istek gönderir. Docker'ın JSON satırıyla bu
+günde yaklaşık 3 MB, yılda yaklaşık 1 GB eder. Bu, kaynak koddan yapılmış bir
+tahmindir. Üretimdeki log boyutu ölçülmedi.
+
+**Çözüm.** [Compose dosyası](../docker-compose.yml) Sentinel için `json-file`
+sürücüsünü `max-size: 10m` ve `max-file: 3` ile kullanır. Docker bu container
+için en fazla yaklaşık 30 MB log tutar ve en eski dosyayı siler. Bir sekme
+sürekli açıksa bu, yaklaşık 10 günlük istek logu demektir. Servis ayarı,
+sunucudaki Docker varsayılanlarından önce gelir. Uygulama kodu ve log biçimi
+değişmedi. [Dağıtım testi](../tests/deployment.test.cjs) bu ayarı ve 100 MB
+üst sınırını denetler. Test `make test` ve CI'da çalışır.
+
+**Doğrulama.** Test düzeltmeden önce `logging` bölümü bulunamadığı için
+başarısız oldu. Tek dosya, 100 MB üstü toplam ve `none` sürücüsü geçici olarak
+denendi. Test üçünü de yakaladı. İzole kopyada örnek ayarlar ve `DOCKER_GID=999`
+ile `docker compose config --quiet` geçti. Aynı kopyadan oluşturulan, hiç
+başlatılmayan test container'ında Docker 29.8.2 `json-file`, `max-size=10m` ve
+`max-file=3` değerlerini uyguladı. Test container'ı ve geçici ağı silindi.
+Dosya dönüşümü uzun log yazılarak ayrıca denenmedi. Üretime uygulanmadı.
+
+**Dağıtım.** Ayar yalnız yeniden oluşturulan container'a uygulanır.
+`docker compose up -d --build` değişen ayar nedeniyle container'ı yeniden
+oluşturur. Eski container'ın log dosyası da silinir. Gerekirse önce
+`docker compose logs --no-color sentinel` çıktısını sakla. Geri dönüş için
+`logging` bölümünü kaldırıp container'ı yeniden oluştur.
+
+**Kabul.** Sentinel container'ının logu sınırlı olmalı ve en az iki dosyayla
+dönmeli. `docker compose logs` çalışmaya devam etmeli. Toplam sınır 100 MB'ı
+geçmemeli.
+
 ## Opus taraması
 
 **12 Aralık 2026 · Claude Opus 5.5 · Kaynak `241b32d` · Statik inceleme.**

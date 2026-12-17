@@ -50,10 +50,14 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
   320 px ve üzerinde yatay taşma yok. `8d268c7` · Yerelde doğrulandı, üretime dağıtılmadı.
 - [S18 · Rota yetkilendirme testi](docs/assessment.md#s18-rota-yetkilendirme-testi)
   · P2 · Test · Tamamlandı · 23 korumalı rota oturumsuz 401, altı yazma rotası
-  CSRF veya origin hatasında 403. Üç bozma denemesi yakalandı.
+  CSRF veya origin hatasında 403. Üç bozma denemesi yakalandı. `a7b169c` · Yerelde doğrulandı.
 - [S19 · Arka plan görevlerinde panic](docs/assessment.md#s19-arka-plan-görevlerinde-panic)
   · P1 · Dayanıklılık · Tamamlandı · Panic sonrası host, container ve Telegram
-  döngüleri sürüyor. Log dakikada bir, token maskeli. Linux'ta denenmedi.
+  döngüleri sürüyor. Log dakikada bir, token maskeli. `cb1bfff` · macOS'ta doğrulandı,
+  Linux'ta denenmedi, üretime dağıtılmadı.
+- [S20 · Container log sınırı](docs/assessment.md#s20-container-log-sınırı)
+  · P2 · İşletim · Tamamlandı · Compose logu en fazla 3 × 10 MB tutuyor. Docker
+  ayarı test container'ında uyguladı. Üretime uygulanmadı.
 
 ## Güncelleme kuralı
 

@@ -22,6 +22,13 @@ services:
           cpus: '0.25'
           memory: 256M
 
+    # Every API request is logged; Docker keeps at most 3 x 10 MB of it.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
     environment:
       - PORT=8000
       - DB_PATH=/data/metrics.db

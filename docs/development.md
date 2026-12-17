@@ -50,11 +50,11 @@
 | Belgeler | Dosya, başlık ve satır bağlantılarını kontrol et. Kart sırasını, kimliklerini, bağımlılıkları ve kabul ölçütlerini kaynakla karşılaştır. Uygulama derlemesi gerekmez. |
 | Go | `gofmt -l .` çıktısı boş olmalı. İlgili paket testleri, `go test ./...`, `go test -race ./...`, `go vet ./...`, `golangci-lint run ./...`, `make build` |
 | Panel | `node --test tests/dashboard.test.cjs` ve etkilenen gösterim için regresyon senaryoları |
-| Dağıtım | İzole kopyada örnek ayarlar ve test için sayısal `DOCKER_GID` ile `docker compose config --quiet`, ardından `docker build -t sentinel:validation .` |
+| Dağıtım | `node --test tests/deployment.test.cjs`, izole kopyada örnek ayarlar ve test için sayısal `DOCKER_GID` ile `docker compose config --quiet`, ardından `docker build -t sentinel:validation .` |
 | Araç zinciri ve güvenlik | `make vulncheck` ile govulncheck, hedef Linux mimarisinde CGO açık derleme ve geçici DuckDB ile okuma/yazma testi |
 | Entegrasyon | Göreve göre gerçek journal, cgroup, proxy veya hata senaryolarını izole ortamda sına. Üretim karşılaştırmaları için [salt okunur listeyi](linux-validation.md) kullan. |
 
-[Makefile](../Makefile) içindeki `make test` hem Go hem panel testlerini çalıştırır.
+[Makefile](../Makefile) içindeki `make test` Go, panel ve dağıtım testlerini çalıştırır.
 `make lint` ve `make check` biçimlendirme yaparak dosyaları değiştirebilir.
 Kurulu olmayan linter atlanır. `make vulncheck` ağ erişimi gerektirir.
 [CI](../.github/workflows/ci.yml) lint ve güvenlik taramasını çalıştırmaz.

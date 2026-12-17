@@ -116,6 +116,8 @@ persists the selected `15s`, `30s`, `45s`, `1m`, or `2m` value in DuckDB.
 
 After editing `.env`, run `docker compose up -d --build --force-recreate sentinel`.
 A plain `docker compose restart` does not load updated environment values.
+Docker keeps at most 3 × 10 MB of container logs; recreating the container
+also removes its old logs.
 Persistent data lives in `./data`; stop Sentinel before making a database backup.
 
 See the [Turkish quick start](../README.md), [environment reference](configuration.md),
