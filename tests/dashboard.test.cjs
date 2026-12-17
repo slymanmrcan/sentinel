@@ -173,3 +173,14 @@ test('Telegram CPU reference exposes fallback and frozen history without inventi
     assert.match(d.element('telegramCPU').textContent, /Erken uyarı: %60.0/);
     assert.match(d.element('telegramCPU').textContent, /Referans sabit tutuluyor/);
 });
+
+test('dashboard text and chart axes stay at or above the 11px readability minimum', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../web/style.css'), 'utf8');
+    const cssSizes = [...css.matchAll(/font-size:\s*([\d.]+)px/g)].map((match) => Number(match[1]));
+    assert.ok(cssSizes.length > 0);
+    assert.deepEqual(cssSizes.filter((size) => size < 11), []);
+    const script = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
+    const chartSizes = [...script.matchAll(/font:\s*\{[^}]*size:\s*([\d.]+)/g)].map((match) => Number(match[1]));
+    assert.ok(chartSizes.length > 0);
+    assert.deepEqual(chartSizes.filter((size) => size < 11), []);
+});

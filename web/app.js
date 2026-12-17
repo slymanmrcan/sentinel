@@ -442,7 +442,7 @@ function renderChart(metrics) {
                 x: {
                     border: { display: false },
                     grid: { display: false },
-                    ticks: { color: '#555b5b', maxTicksLimit: 8, maxRotation: 0, font: { family: 'monospace', size: 8 } }
+                    ticks: { color: '#858b8b', maxTicksLimit: 8, maxRotation: 0, font: { family: 'monospace', size: 11 } }
                 },
                 percent: {
                     position: 'left',
@@ -450,7 +450,7 @@ function renderChart(metrics) {
                     max: 100,
                     border: { display: false },
                     grid: { color: 'rgba(113,119,119,.10)' },
-                    ticks: { color: '#555b5b', stepSize: 25, callback: (value) => `${value}%`, font: { family: 'monospace', size: 8 } }
+                    ticks: { color: '#858b8b', stepSize: 25, callback: (value) => `${value}%`, font: { family: 'monospace', size: 11 } }
                 },
                 bytes: {
                     position: 'right',

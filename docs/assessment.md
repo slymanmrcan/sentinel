@@ -399,6 +399,34 @@ kaldırılan `cpuTimes.Total()` çağrılıyor.
 **Kabul.** İlgili testleri ve ölçüm davranışını koruyarak bulguları gider.
 Go hedefiyle uyumlu `golangci-lint run ./...` ve `make check` geçmeli.
 
+### S17 Panel okunabilirliği
+
+**Yerel deney · 18 Aralık 2026.** 1440 px genişlikte panelde metin içeren
+357 öğe 7–8 px idi. Kart alt bilgileri, durum rozetleri, tablo başlıkları ve
+olay satırları bu boyuttaydı. `.metric-meta` metninin yüzeye karşı kontrastı
+yaklaşık 2,7:1 idi. 768 px genişlikte üst çubuk sayfayı 35 px yatay kaydırıyordu.
+
+**Çözüm.** [Stil dosyasında](../web/style.css) en küçük yazı boyutu 11 px.
+Büyük harfli etiketler ve rozetler 11 px, veri metinleri 12 px, panel ve bölüm
+başlıkları 13–15 px. `--muted` #858b8b oldu, sabit koyu metin grileri bu
+değişkene bağlandı. [Grafik eksenleri](../web/app.js) aynı boyut ve rengi
+kullanıyor. Üst çubuk eylemleri küçülmüyor. 1050 px altında sayfa başlığı,
+900 px altında container etiketi gizleniyor. Ölçüm ve API davranışı değişmedi.
+
+**Doğrulama.** Geçici DuckDB ve test ayarlarıyla macOS arm64 üzerinde çalıştırıldı.
+1440 px'te tüm metinler 11 px veya üzerinde. 4,5:1 altında kontrastlı metin yok.
+1440, 1280, 1024, 960, 901, 768, 761, 600, 375 ve 320 px genişliklerde sayfa
+yatay taşmadı. 320 px'te sağlık rozeti kapsayıcısını 2 px aşıyor, sayfa
+genişliği değişmiyor. Giriş sayfası ve parola penceresi kontrol edildi.
+[Panel testi](../tests/dashboard.test.cjs) stil dosyasında ve grafik
+eksenlerinde 11 px altını reddediyor. Test eski stillerle başarısız oldu.
+`go test ./...` ve 14 panel testi geçti. Linux sunucudaki disk listesiyle
+görünüm doğrulanmadı. Üretime dağıtılmadı.
+
+**Kabul.** Panel ve giriş sayfasında 11 px altında metin kalmamalı. Bilgi
+taşıyan metinler 4,5:1 kontrastı geçmeli. 320 px ve üzerinde yatay kaydırma
+olmamalı. Mevcut panel testleri korunmalı.
+
 ## Opus taraması
 
 **12 Aralık 2026 · Claude Opus 5.5 · Kaynak `241b32d` · Statik inceleme.**
