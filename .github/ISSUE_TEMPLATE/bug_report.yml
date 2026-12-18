@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible problem with Sentinel
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a suspected vulnerability, [report privately](https://github.com/slymanmrcan/sentinel/security/advisories/new).
+        Remove secrets and identifying details. Do not upload .env files, databases, or full logs.
+  - type: input
+    id: version
+    attributes:
+      label: Sentinel version or commit
+      description: For a source checkout, use git rev-parse --short HEAD.
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: How are you running Sentinel?
+      options:
+        - Docker Compose
+        - Docker without Compose
+        - Native Go binary
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS, CPU architecture, and browser or Docker version if relevant.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the selected time range and collection interval for a metric discrepancy.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: What happened, and what did you expect? Include sanitized examples if useful.
+    validations:
+      required: true

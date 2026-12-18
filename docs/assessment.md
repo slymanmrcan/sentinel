@@ -1,10 +1,10 @@
 # Sentinel üretim değerlendirmesi
 
-**12 Aralık 2026 · Kaynak sürümü `58bb7c8`** · [Görev panosu](../KANBAN.md) · [Geliştirme rehberi](development.md)
+**12 Aralık 2026 · Kaynak sürümü `58bb7c8`** · [Görev panosu](KANBAN.md) · [Geliştirme rehberi](development.md)
 
 İlk inceleme depo kodunu, testleri ve örnek dağıtımı kapsar. S09 için operatör
 ölçümleri eklendi. İmajın kaynak commit'i, proxy zinciri ve harici izleme doğrulanmadı. İş sırası,
-öncelik ve durum için [panoyu](../KANBAN.md) kullan.
+öncelik ve durum için [panoyu](KANBAN.md) kullan.
 
 **Kod** kaynakta izlenen davranışı, **yerel deney** örnek girdilerle tekrarlanan
 sonucu, **ortam** ise kuruluma bağlı açık soruyu gösterir. Her kartın **kabul**

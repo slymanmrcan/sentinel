@@ -1,6 +1,6 @@
 # Teknik referans
 
-[Kurulum](../README.md) · [Ortam değişkenleri](configuration.md) · [Telegram](telegram.md)
+[Kurulum](README.tr.md) · [Ortam değişkenleri](configuration.md) · [Telegram](telegram.md)
 
 ## Mimari
 

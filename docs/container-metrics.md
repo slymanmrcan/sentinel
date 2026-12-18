@@ -1,6 +1,6 @@
 # Container ölçümleri
 
-[Kurulum](../README.md) · [Yapılandırma](configuration.md) · [Host yetkileri](assessment.md#s01-docker-ve-host-yetkileri)
+[Kurulum](README.tr.md) · [Yapılandırma](configuration.md) · [Host yetkileri](assessment.md#s01-docker-ve-host-yetkileri)
 
 Özellik varsayılan olarak kapalıdır. Açıldığında Sentinel'in
 [arka plan toplayıcısı](../internal/monitor/collector.go#L121) Docker Engine

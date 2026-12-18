@@ -1,6 +1,6 @@
 # Ortam değişkenleri
 
-[Quick start'a dön](../README.md#quick-start-kendi-linux-sunucuna-kurulum) ·
+[Quick start'a dön](README.tr.md#quick-start-kendi-linux-sunucuna-kurulum) ·
 [Örnek dosya](../.env.example) · [Telegram rehberi](telegram.md)
 
 İlk kurulumda `.env.example` dosyasını `.env` olarak kopyala. `.env` Git tarafından

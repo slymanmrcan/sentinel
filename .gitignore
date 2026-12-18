@@ -1,6 +1,8 @@
 # Binaries
-sentinel
+/sentinel
+/api
 bin/
+/coverage.out
 
 # Databases
 *.db
@@ -26,5 +28,5 @@ bin/
 
 # Environment variables
 .env
-api
-*.db
+.env.*
+!.env.example

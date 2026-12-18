@@ -1,6 +1,6 @@
 # Linux ölçümlerini doğrulama
 
-[S09 bulgusu](assessment.md#s09-linux-ve-container-karşılaştırması) · [Pano](../KANBAN.md) · [Yerel testler ve derleme](development.md#kapsama-göre-kontroller)
+[S09 bulgusu](assessment.md#s09-linux-ve-container-karşılaştırması) · [Pano](KANBAN.md) · [Yerel testler ve derleme](development.md#kapsama-göre-kontroller)
 
 Bu liste mevcut kurulumu **salt okunur** incelemek içindir. İlk kaydı S01
 öncesinde al. Yetkiler değiştikten ve ölçüm düzeltmeleri yapıldıktan sonra

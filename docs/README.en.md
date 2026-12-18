@@ -1,171 +1,220 @@
-# Sentinel (English)
+# Running Sentinel
 
-Sentinel is a compact, single-binary host telemetry console backed by DuckDB.
-It collects CPU, memory, swap, disk, load, network, and disk I/O metrics; builds a
-rolling statistical baseline; detects z-score anomalies; and evaluates
-threshold alert rules. Optional Docker Engine telemetry adds per-container CPU,
-memory working set, cumulative network counters, and PID counts.
+[Overview](../README.md) · [Configuration example](../.env.example) · [Security](../SECURITY.md) · [Türkçe](README.tr.md)
 
-![Sentinel dashboard showing one hour of simulated host metrics](dashboard.png)
+Use Docker Compose to monitor a Linux host. For a disposable preview without
+host mounts, follow the [local quick start](../README.md#try-it-locally).
+For an existing installation that ran as root, start with the
+[upgrade checklist](#upgrade-from-a-root-based-installation).
 
-The Go code is split into:
+## Install with Docker Compose
 
-- `cmd/api`: executable entrypoint
-- `internal/app`: lifecycle and graceful shutdown
-- `internal/auth`: sessions, password hashing, CSRF, and login lockout
-- `internal/config`: environment contract
-- `internal/httpapi`: router, middleware, and handlers
-- `internal/monitor`: collection, anomaly detection, and alert evaluation
-- `internal/notify`: Telegram delivery, alert state and scheduled summaries
-- `internal/store`: DuckDB schema and queries
-- `web`: embedded responsive UI
+You need Docker Engine, Compose, and a reverse proxy that terminates HTTPS.
+The production configuration exposes port `8000` on the external `infra_net`
+network. It does not publish a host port. Limit membership of that network to
+trusted containers.
 
-## First run
+### 1. Prepare a new installation
 
-Use an isolated development checkout with disposable data for this test.
-
-```bash
-test -f .env || cp .env.example .env
-# Replace ADMIN_PASSWORD with a value of at least 8 characters.
-make run
-```
-
-Open `http://localhost:8000`.
-
-Sentinel creates and synchronizes the administrator from `ADMIN_LOGIN`,
-`ADMIN_NAME`, and `ADMIN_PASSWORD`. This makes the environment values the
-recovery/reset mechanism for an existing database. If `ADMIN_PASSWORD` remains
-configured, a password changed from the account menu will return to the
-environment value after restart.
-
-Legacy `ADMIN_EMAIL`, `AUTH_USER`, and `AUTH_PASSWORD` values remain accepted
-as fallbacks when the new variables are absent.
-
-## Authentication and security
-
-- Opaque server-side sessions; only the token hash is persisted
-- HttpOnly, SameSite=Strict session cookie
-- Session-bound CSRF token for authenticated writes
-- bcrypt password hashing
-- Persistent 15-minute lockout after five failed attempts per client IP,
-  across all usernames; expired counters and successful sign-ins start fresh
-- One in-flight login; excess concurrent requests receive `429` immediately
-- Global password-check budget: burst of 10, refilling once every 3 seconds
-  (20/minute sustained); this short-term budget resets on restart
-- `Retry-After` on rate limits; hourly cleanup of expired attempts older than a day
-- Password changes and session revocation commit together. Profile-only changes preserve sessions.
-  [Session handling (Turkish)](assessment.md#s03-parola-değişimi-ve-oturum-iptali)
-- Public `/healthz` and login. The dashboard and remaining API routes require a session.
-
-Set `AUTH_COOKIE_SECURE=true` for HTTPS. Keep network deployments behind an HTTPS reverse proxy.
-
-Enable `TRUST_PROXY_HEADERS` only after restricting access to the trusted
-proxy and checking how it sets forwarded headers. Sentinel reads the final
-`X-Forwarded-For` entry for the client IP. It uses the first forwarded host
-and protocol for origin checks. Without proxy trust, visitors behind a single
-proxy can share one IP lockout.
-If a CDN sits in front of Nginx Proxy Manager, verify that the proxy
-passes the actual client IP to Sentinel.
-
-When the proxy rewrites the upstream Host header, set the public browser origin
-explicitly:
-
-```env
-AUTH_COOKIE_SECURE=true
-AUTH_ALLOWED_ORIGINS=https://sentinel.example.com
-```
-
-## Docker
-
-Requirements: a Linux host, Docker Engine with Compose, and an HTTPS reverse
-proxy on the shared Docker network. Go is only needed for native development.
-
-```bash
+```sh
+git clone https://github.com/slymanmrcan/sentinel.git
+cd sentinel
 test -f .env || cp .env.example .env
 chmod 600 .env
 test -e ./data || sudo install -d -m 0700 -o 65532 -g 65532 ./data
-# Edit .env: set ADMIN_PASSWORD,
-# AUTH_COOKIE_SECURE=true and AUTH_ALLOWED_ORIGINS to your HTTPS origin.
 docker network inspect infra_net >/dev/null 2>&1 || docker network create infra_net
+```
+
+These IDs assume standard Linux Docker. If you use rootless Docker or user
+namespace remapping, use the mapped host IDs for the directory. Check that the
+IDs do not grant access to unrelated accounts or privileged groups.
+
+### 2. Configure sign-in
+
+Edit `.env` locally. Set `ADMIN_PASSWORD` to a unique password of at least
+8 characters and no more than 72 bytes. Use your actual browser origin below,
+including the scheme and any nonstandard port.
+
+```dotenv
+ADMIN_LOGIN=admin
+AUTH_COOKIE_SECURE=true
+AUTH_ALLOWED_ORIGINS=https://sentinel.example.com
+TRUST_PROXY_HEADERS=false
+```
+
+**A nonempty `ADMIN_PASSWORD` resets the admin password on every start.**
+After the first successful sign-in, clear the value and recreate the container
+if you want dashboard password changes to survive a restart. To recover access,
+set a new value temporarily. Check legacy `AUTH_PASSWORD` settings for native
+installations. The native binary also accepts `ADMIN_EMAIL` and `AUTH_USER`
+as fallback login names.
+
+Leave proxy trust off unless only your trusted proxy can reach Sentinel and
+you have verified its forwarded headers. With proxy trust on, Sentinel uses
+the last `X-Forwarded-For` value for client IP and the first forwarded host
+and protocol for origin checks. With trust off, users behind one proxy can
+share a sign-in lockout.
+
+### 3. Start and verify
+
+Attach your reverse proxy to `infra_net`. Forward your HTTPS hostname to
+`http://sentinel:8000` and redirect public HTTP requests to HTTPS.
+
+```sh
 docker compose config --quiet
 docker compose up -d --build
+docker compose ps
+```
+
+Allow 30 seconds for the first sample. Then run
+
+```sh
 docker compose exec sentinel /app/sentinel healthcheck
 ```
 
-Wait for the first collection before checking health. Configure the proxy to
-forward to `sentinel:8000` over HTTP, with HTTPS on its public endpoint.
-Check the proxy trust conditions above before enabling forwarded headers.
+Sign in and check that the host timestamp advances. The public `GET /healthz`
+checks database availability and host collection freshness. An optional integration
+can be unavailable even when this endpoint returns `200`.
 
-**Upgrading from a root-based installation** requires a maintenance window.
-Before stopping Sentinel, check the proxy and journal settings below. Stop
-Sentinel and back up the entire data directory with permissions. On standard
-Linux Docker, use `sudo chown -R 65532:65532 ./data` and `sudo chmod 0700 ./data`
-on the dedicated directory before starting the new image. Use the mapped host
-IDs for user namespaces. Confirm two fresh samples and all enabled features.
+## Optional monitoring
 
-Compose exposes port `8000` only on the external `infra_net`; it does not
-publish a host port. The container uses a read-only root filesystem, dropped
-capabilities, no-new-privileges, and read-only host inspection mounts.
+### Docker metrics
 
-Compose runs as `65532:65532` with a private PID namespace. It no longer uses
-`DOCKER_GID` or a direct Docker socket mount. Container telemetry is opt-in.
-Set `CONTAINER_METRICS_ENABLED=true` and `CONTAINER_API_URL` to an existing
-restricted proxy allowing only the [two GET requests](container-metrics.md#docker-api-erişimi).
-If the URL is missing, host collection continues and Containers shows a warning.
+Provide a restricted HTTP(S) proxy that Sentinel can reach. Compose disables
+direct socket access and does not install a proxy. Replace the example URL
+with your own endpoint.
 
-For service or SSH logs, set `JOURNAL_GID` to the numeric host `systemd-journal`
-group ID if needed. Never use group 0 or the Docker group. The host root mount
-is still required for disk discovery and systemd. Check socket permissions
-including nonstandard daemon paths. Some protected mounts and port owners may
-be unavailable to the unprivileged user.
-
-The interval selector in **Containers** changes the Docker collection timer and
-persists the selected `15s`, `30s`, `45s`, `1m`, or `2m` value in DuckDB.
-
-## Updating configuration
-
-After editing `.env`, run `docker compose up -d --build --force-recreate sentinel`.
-A plain `docker compose restart` does not load updated environment values.
-Docker keeps at most 3 × 10 MB of container logs; recreating the container
-also removes its old logs.
-Persistent data lives in `./data`; stop Sentinel before making a database backup.
-
-See the [Turkish quick start](../README.md), [environment reference](configuration.md),
-[Telegram guide](telegram.md), [production review](assessment.md) and
-[task board](../KANBAN.md). The [development workflow](development.md) is in Turkish.
-
-## Validation
-
-```bash
-make test
-make vet
-make build
-docker compose config --quiet
+```dotenv
+CONTAINER_METRICS_ENABLED=true
+CONTAINER_API_URL=https://docker-metrics.example.com
+CONTAINER_COLLECTION_INTERVAL=30s
 ```
 
-CI also runs the race detector and builds the Docker image. Use the
-[Linux validation checklist](linux-validation.md) for real host and cgroup
-verification.
+Restrict access to Sentinel and allow only the following requests, including
+their query parameters. Validate the container ID and deny all other paths
+and methods.
 
-Metrics, anomalies, and alerts are retained for 30 days; system events for 7
-days. Database files, `.env`, WAL files, and binaries are ignored by Git.
+- `GET /containers/json?all=true`
+- `GET /containers/{id}/stats?stream=false&one-shot=true`
 
-Optional systemd monitoring is configured with a comma-separated allowlist:
+Sentinel does not follow redirects or send client certificates or authorization
+headers. Do not put credentials, a query string, or a fragment in the URL.
+Never expose an unprotected Docker daemon over TCP.
 
-```env
-SYSTEMD_UNITS=fail2ban.service,ssh.service,docker.service
+A missing proxy URL leaves host monitoring running and shows a warning under
+**Containers**. CPU percentages need two samples. The dashboard saves the
+selected interval (`15s`, `30s`, `45s`, `1m`, or `2m`) in DuckDB. A saved
+selection overrides the environment value.
+
+### Host interfaces and systemd
+
+Linux selects hardware-backed interfaces by default. On a virtual server,
+use `ip -br link` to find the correct names and set `NETWORK_INTERFACES`
+explicitly if needed. Disk throughput counts whole hardware-backed disks,
+excluding partitions and software layers.
+
+Set a comma-separated list of service names to enable read-only checks.
+
+```dotenv
+SYSTEMD_UNITS=ssh.service,docker.service
 SYSTEMD_LOG_LINES=8
 ```
 
-The Services section reports active/failed state, enablement, the configured
-restart policy, and restart count from a 60-second status cache. A bounded
-recent journal excerpt is loaded on demand for one allowlisted unit. It is
-read-only and exposes no service-control endpoint.
+Service status is cached for one minute. Journal entries load on demand.
+If required, use the numeric output of `getent group systemd-journal | cut -d: -f3`
+for `JOURNAL_GID`. Membership can grant read access to the entire journal.
+Leave this unset when you do not need logs. Never use group 0 or the Docker group.
 
-The network card shows live inbound/outbound throughput and the inbound,
-outbound, and combined byte counters accumulated since the respective interface counters were last reset.
-Linux defaults to hardware-backed interfaces. Set `NETWORK_INTERFACES` to
-select specific interfaces, including virtual ones. If Linux cannot find
-any hardware-backed interface and the list is empty, network data is unavailable.
-Other platforms still default to all interfaces. Linux disk throughput counts
-hardware-backed whole disks once, excluding partitions and software layers.
+### Telegram
+
+Start a conversation with your bot. Set `TELEGRAM_ENABLED=true`, the bot token
+in `TELEGRAM_BOT_TOKEN`, and a numeric `TELEGRAM_CHAT_ID`. Set `TELEGRAM_TIMEZONE`
+to your IANA time zone. Scheduled summaries default to `09:00,15:00,21:00`
+in `Europe/Istanbul`. Set `TELEGRAM_SUMMARY_TIMES=` to disable summaries.
+SSH failure monitoring also needs `TELEGRAM_SSH_ENABLED=true` and journal access.
+
+Review the [threshold settings](../.env.example) before enabling notifications.
+The dashboard test button sends a real message. The Telegram interface and
+notification text currently include Turkish.
+
+## Upgrade from a root-based installation
+
+**Before stopping the old service**, record its image ID, configuration, and
+data directory ownership. Check which disks, interfaces, containers, and
+service logs you can see. Prepare the [Docker proxy](#docker-metrics) if needed.
+`DOCKER_GID` is no longer used. Verify journal access and build the replacement
+while the current container is still running.
+
+```sh
+docker inspect --format '{{.Image}}' sentinel
+docker compose config --quiet
+docker compose build sentinel
+```
+
+During a maintenance window, run `docker compose stop sentinel`. Back up the
+entire `./data` directory with its permissions to a secure location outside
+the repository. Check the backup before changing ownership.
+
+For a dedicated Sentinel directory on standard Linux Docker, run
+
+```sh
+sudo chown -R 65532:65532 ./data
+sudo chmod 0700 ./data
+docker compose up -d --no-build sentinel
+```
+
+Check health, previous history, two fresh samples, and every enabled integration.
+If you need to roll back, stop the new container and use the previous image,
+Compose file, configuration, and original permissions. Keep the backup intact.
+
+The container runs as `65532:65532` with a private PID namespace. Read-only
+host mounts still expose readable files and sockets. The startup check rejects
+access to standard Docker socket paths. Check any custom daemon paths and ACLs
+separately. Some protected volumes and per-process port details may be hidden.
+
+## Routine operations
+
+| Task | Command or location |
+| --- | --- |
+| Apply changed environment settings | `docker compose up -d --force-recreate sentinel` |
+| Inspect recent logs locally | `docker compose logs --tail=100 sentinel` |
+| Check health | `docker compose exec sentinel /app/sentinel healthcheck` |
+| Back up data | Stop Sentinel and copy the entire `./data` directory, including any WAL files |
+
+Compose keeps up to three 10 MB container logs. Recreating the container removes
+its previous Docker logs. Metrics, anomalies, and alert events are retained for
+30 days. System events are retained for seven days.
+
+## Run the native binary
+
+Use a fresh development checkout with Go, CGO, a C/C++ toolchain, and Make.
+The binary listens on all interfaces on `PORT` (default `8000`). Use an
+isolated environment with inbound access restricted.
+
+```sh
+make build
+test -f .env || cp .env.example .env
+chmod 600 .env
+```
+
+Set a unique `ADMIN_PASSWORD` in `.env`, then run `./bin/sentinel`. For local
+HTTP, leave `AUTH_COOKIE_SECURE=false`. The native binary reads `.env` from
+its working directory. Exported variables take precedence. `DB_PATH` defaults
+to `metrics.db`. A native installation needs `systemctl` and `journalctl` on
+the executable path for service checks.
+
+## Authentication and API
+
+Sessions use an opaque HttpOnly cookie with SameSite=Strict. The server stores
+the token hash. Use the session's `csrf_token` in the `X-CSRF-Token` header
+for authenticated writes. Password changes revoke all sessions for the account.
+Signing out revokes only the current session. If the database cannot delete
+a session, the running process rejects it in memory and retries at hourly
+cleanup and graceful shutdown. An abrupt restart before a successful delete
+can leave that session valid until expiry.
+
+After five failed sign-ins, the client IP is locked for 15 minutes. Sentinel
+allows one sign-in at a time. The global budget starts at ten attempts and
+replenishes one every three seconds. Check `Retry-After` on a `429` response.
+
+See the [HTTP API reference](api.md) for routes, history intervals, and exports.

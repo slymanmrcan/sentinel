@@ -1,6 +1,6 @@
 # Geliştirme ve doğrulama rehberi
 
-[Görev panosu](../KANBAN.md) · [Üretim değerlendirmesi](assessment.md) · [Teknik referans](reference.md)
+[Görev panosu](KANBAN.md) · [Üretim değerlendirmesi](assessment.md) · [Teknik referans](reference.md)
 
 ## Görev akışı
 

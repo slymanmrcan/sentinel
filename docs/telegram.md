@@ -206,4 +206,4 @@ ve [depolama hataları](assessment.md#s13-veritabanı-kesintisi-ve-bildirimler) 
 Test kapsamı, mevcut kontrol bulguları ve kaynak ölçüm koşulları:
 [Telegram doğrulama notları](telegram-validation.md).
 
-[Kuruluma dön](../README.md) · [Tüm ortam değişkenleri](configuration.md)
+[Kuruluma dön](README.tr.md) · [Tüm ortam değişkenleri](configuration.md)

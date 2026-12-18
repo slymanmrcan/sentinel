@@ -5,6 +5,9 @@
 !.env.example
 
 sentinel
+api
+bin/
+coverage.out
 *.db
 *.db.wal
 data/
