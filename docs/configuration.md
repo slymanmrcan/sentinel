@@ -94,16 +94,42 @@ docker compose config --quiet
 docker compose build sentinel
 ```
 
-**Planlı bakım sırasında** `docker compose stop sentinel` ile Sentinel'i durdur.
-`./data` dizininin tamamını izinleriyle yedekle.
-Yalnız Sentinel'e ayrılmış gerçek bir dizinde, standart
-Linux Docker kurulumunda şu tek seferlik izin değişikliğini yap.
+### DuckDB için Permission denied
+
+`/data/metrics.db` açılamıyorsa önce çalışan veya durmuş container'ın
+kullanıcısını ve gerçek veri dizinini kontrol et.
 
 ```sh
-sudo chown -R 65532:65532 ./data
-sudo chmod 0700 ./data
-docker compose up -d --no-build sentinel
+docker inspect sentinel --format '{{.Config.User}} {{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}} rw={{.RW}}{{end}}{{end}}'
+sudo stat -c '%u:%g %a %n' ./data ./data/metrics.db
 ```
+
+Standart Linux Docker'da yeni kullanıcı `65532:65532` ve bağlanan kaynak bu
+projenin yalnız Sentinel'e ayrılmış `./data` dizini olmalı. `rw=false`, farklı
+kaynak, rootless Docker veya kullanıcı eşlemesi varsa bu komutları uygulama.
+Eski sürümden geçişte durdurulacak container hâlâ root olabilir.
+
+**Planlı bakım sırasında** `docker compose stop sentinel` ile Sentinel'i durdur.
+`./data` dizininin tamamını izinleriyle yedekle ve yedeği doğrula.
+Mevcut [WAL dosyasını](https://www.duckdb.org/docs/current/operations_manual/footprint_of_duckdb/files_created_by_duckdb)
+silme. Yalnızca dizinin ve DuckDB dosyalarının izinlerini değiştir.
+
+```sh
+(
+  set -eu
+  test -d ./data
+  test ! -L ./data
+  sudo test -f ./data/metrics.db
+  sudo test ! -L ./data/metrics.db
+  sudo chmod 0700 ./data
+  sudo find ./data -maxdepth 1 -type f -links 1 \( -name metrics.db -o -name metrics.db.wal \) \
+    -exec chmod 0600 {} + -exec chown 65532:65532 {} +
+  sudo chown 65532:65532 ./data
+)
+```
+
+Başarılıysa mevcut container için `docker compose start sentinel` yeterli.
+Eski sürümden geçerken yeni imajı başlatmak için `docker compose up -d --no-build sentinel` kullan.
 
 İlk örnek için 30 saniye tanı. `docker compose exec sentinel /app/sentinel healthcheck`
 ile durumu kontrol et. Eski ölçümleri, iki yeni örneği, diskleri,

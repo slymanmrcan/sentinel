@@ -111,6 +111,7 @@ veritabanı sorunu varsa logları kontrol et.
 
 | Belirti | İlk kontrol |
 |---|---|
+| DuckDB açılırken `/data/metrics.db: Permission denied` | [Veri dizini ve dosya izinlerini kontrol et](configuration.md#duckdb-için-permission-denied). Mevcut container için yeniden derleme gerekmez. |
 | Panel açılıyor ama veriler eski | Son ölçüm zamanına bak. 90 saniyeyi geçtiyse servis loglarında ölçüm ve DuckDB hatalarını kontrol et. [Sağlık kontrolü](reference.md#sağlık-kontrolü) |
 | Tek kullanıcı hata yaptıktan sonra herkes girişte 429 alıyor | `Retry-After` süresini ve [proxy IP ayarlarını](configuration.md#https-ve-proxy) kontrol et. |
 | CPU kartındaki zirve grafikte görünmüyor | **Performance** bölümünde CPU serisini ve `1h` aralığını seç. Uzun aralıklarda [zaman dilimi ortalamaları](reference.md#ölçümler-ve-geçmiş) kısa zirveleri yumuşatabilir. |

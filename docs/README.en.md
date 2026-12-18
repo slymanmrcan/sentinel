@@ -151,17 +151,44 @@ docker compose config --quiet
 docker compose build sentinel
 ```
 
-During a maintenance window, run `docker compose stop sentinel`. Back up the
-entire `./data` directory with its permissions to a secure location outside
-the repository. Check the backup before changing ownership.
+### DuckDB permission denied
 
-For a dedicated Sentinel directory on standard Linux Docker, run
+If Sentinel cannot open `/data/metrics.db`, inspect the existing container
+and the host directory before changing permissions.
 
 ```sh
-sudo chown -R 65532:65532 ./data
-sudo chmod 0700 ./data
-docker compose up -d --no-build sentinel
+docker inspect sentinel --format '{{.Config.User}} {{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}} rw={{.RW}}{{end}}{{end}}'
+sudo stat -c '%u:%g %a %n' ./data ./data/metrics.db
 ```
+
+The new container runs as `65532:65532`. The old one may still run as root.
+Use the following steps only for standard Linux Docker with a writable bind
+mount of this project's dedicated `./data` directory. For rootless Docker or
+user namespace remapping, determine the mapped host IDs first.
+
+During a maintenance window, run `docker compose stop sentinel`. Back up the
+entire `./data` directory with its permissions to a secure location outside
+the repository. Check the backup before changing ownership. Keep any
+[DuckDB write-ahead log](https://www.duckdb.org/docs/current/operations_manual/footprint_of_duckdb/files_created_by_duckdb)
+for recovery.
+
+```sh
+(
+  set -eu
+  test -d ./data
+  test ! -L ./data
+  sudo test -f ./data/metrics.db
+  sudo test ! -L ./data/metrics.db
+  sudo chmod 0700 ./data
+  sudo find ./data -maxdepth 1 -type f -links 1 \( -name metrics.db -o -name metrics.db.wal \) \
+    -exec chmod 0600 {} + -exec chown 65532:65532 {} +
+  sudo chown 65532:65532 ./data
+)
+```
+
+After a successful repair, use `docker compose start sentinel` to restart
+the existing container. When upgrading from the old image, use
+`docker compose up -d --no-build sentinel` to apply the new build.
 
 Check health, previous history, two fresh samples, and every enabled integration.
 If you need to roll back, stop the new container and use the previous image,
