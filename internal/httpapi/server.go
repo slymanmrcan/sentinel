@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -119,24 +120,61 @@ func isWrite(method string) bool {
 	return method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions
 }
 
+func embeddedFile(name string) []byte {
+	data, err := webassets.Assets.ReadFile(name)
+	if err != nil {
+		panic(err) // A required file is missing from the binary.
+	}
+	return data
+}
+
 func (s *Server) staticHandler() http.Handler {
 	fileServer := http.FileServer(http.FS(webassets.Assets))
+	// Version only public files. A new dashboard must never reuse an older
+	// script or stylesheet, even behind a cache that ignores query strings.
+	assets := make(map[string]string)
+	var replacements []string
+	for _, name := range []string{"style.css", "app.js", "login.js", "vendor/chart.umd.min.js", "favicon.svg", "icons.svg", "radar.svg"} {
+		hash := sha256.Sum256(embeddedFile(name))
+		versioned := fmt.Sprintf("/assets/%x/%s", hash[:8], name)
+		assets[versioned] = "/" + name
+		replacements = append(replacements, `="/`+name, `="`+versioned)
+	}
+	versions := strings.NewReplacer(replacements...)
+	dashboard := versions.Replace(string(embeddedFile("index.html")))
+	login := versions.Replace(string(embeddedFile("login.html")))
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		switch r.URL.Path {
 		case "/login", "/login/":
 			if _, err := s.auth.Authenticate(r); err == nil {
 				http.Redirect(w, r, "/", http.StatusFound)
 				return
 			}
-			clone := r.Clone(r.Context())
-			clone.URL.Path = "/login.html"
-			fileServer.ServeHTTP(w, clone)
+			fallthrough
+		case "/login.html":
+			http.ServeContent(w, r, "login.html", time.Time{}, strings.NewReader(login))
 			return
 		case "/", "/index.html":
 			if _, err := s.auth.Authenticate(r); err != nil {
 				http.Redirect(w, r, "/login", http.StatusFound)
 				return
 			}
+			if r.URL.Path == "/" {
+				http.ServeContent(w, r, "index.html", time.Time{}, strings.NewReader(dashboard))
+				return
+			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			path, ok := assets[r.URL.Path]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+			r = r.Clone(r.Context())
+			r.URL.Path = path
 		}
 		fileServer.ServeHTTP(w, r)
 	})
@@ -287,7 +325,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		if r.URL.Path == "/" || r.URL.Path == "/login" || strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)

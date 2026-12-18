@@ -61,6 +61,9 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 - [S21 · Panel ve hesap formları](assessment.md#s21-panel-ve-hesap-formları)
   · P1 · Panel · Tamamlandı · `9a45797` · Giriş ve iptal davranışları ile mobil menü
   yerelde doğrulandı. Üretime dağıtılmadı.
+- [S22 · Panel dosyaları ve önbellek](assessment.md#s22-panel-dosyaları-ve-önbellek)
+  · P1 · Panel · Tamamlandı · Chromium'da eski CSS ve JavaScript önbellekteyken
+  aynı sekmede menü ikonları 300×150 px yerine 18×18 px gösterildi. Yerelde doğrulandı.
 
 ## Güncelleme kuralı
 

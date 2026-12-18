@@ -578,6 +578,24 @@ genişlikte yatay taşma görülmedi. Mobilde altı grafik serisi de seçilebili
 İptal, kapatma ve Escape ile parola isteği gönderilmedi. Giriş isteği POST
 olarak gönderildi. API ve veri şeması değişmedi. Üretime dağıtılmadı.
 
+### S22 Panel dosyaları ve önbellek
+
+**Bulgu.** Panel güncellenince HTML yeni ikonları içeriyordu. CSS ve JavaScript
+adresleri aynı kaldığından önbellekteki eski dosyalar kullanılabiliyordu.
+Eski CSS ikonlara boyut ve çizgi rengi vermiyor, eski JavaScript örnek sayısının
+yanına `1h window` yazıyordu. Üretimde hangi katmanın eski dosyaları verdiği bilinmiyor.
+
+**Düzeltme.** [HTTP sunucusu](../internal/httpapi/server.go) başlangıçta giriş ve
+panel sayfalarındaki statik dosya adreslerine içerikten hesaplanan bir özet ekler.
+Yalnız eşleşen dosyaları tarayıcı uzun süre saklayabilir. HTML, API yanıtları
+ve geriye uyumluluk için korunan eski dosya adresleri `no-store` kullanır.
+
+**Yerel doğrulama.** Chromium'da `134c116` sürümünün CSS ve JavaScript dosyaları
+önbellekteyken siyah menü ikonları 300×150 px ölçüldü. Aynı sekmede yeni
+adreslerle 18×18 px ölçüldü. 320, 390, 1094 ve 1440 px genişlikte yatay taşma
+görülmedi. [HTTP testleri](../internal/httpapi/static_test.go) giriş, oturum
+denetimi, dosya içeriği ve hatalı adresleri kapsıyor. Üretime dağıtılmadı.
+
 ## Opus taraması
 
 **12 Aralık 2026 · Claude Opus 5.5 · Kaynak `241b32d` · Statik inceleme.**

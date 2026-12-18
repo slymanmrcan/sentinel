@@ -59,6 +59,9 @@ share a sign-in lockout.
 
 Attach your reverse proxy to `infra_net`. Forward your HTTPS hostname to
 `http://sentinel:8000` and redirect public HTTP requests to HTTPS.
+Honor Sentinel's `Cache-Control` headers. The dashboard, sign-in page and API
+use `no-store`. Only static files under `/assets/` have content-specific URLs
+that browsers can reuse across deployments.
 
 ```sh
 docker compose config --quiet
