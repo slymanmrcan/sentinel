@@ -932,14 +932,14 @@ function renderContainers(snapshot) {
         renderContainerRows([], 'Container metrics are disabled. See the setup guide to enable them safely.');
         return;
     }
-    const stale = snapshotIsStale(snapshot.collected_at, Math.max(90, 2 * Number(snapshot.interval_seconds || 30) + 30));
+    const stale = snapshot.available && snapshotIsStale(snapshot.collected_at, Math.max(90, 2 * Number(snapshot.interval_seconds || 30) + 30));
     if (!snapshot.available || stale) {
         state.containers = [];
         setText('containerCollectionState', `Docker telemetry · ${interval} collection · unavailable`);
         setText('containerStatus', stale ? 'Container data is stale' : snapshot.message || 'Docker metrics are unavailable');
         renderContainerSummary(null);
         setOverviewStatus('Container', '—', 'telemetry unavailable', 'critical');
-        renderContainerRows([], 'Docker metrics are enabled but unavailable. Check the configured API or socket access.');
+        renderContainerRows([], 'Docker metrics are unavailable. Check the container metrics configuration.');
         return;
     }
     const unhealthy = containers.filter(isContainerUnhealthy).length;

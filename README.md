@@ -34,27 +34,27 @@ chmod 600 .env
 
 Mevcut kurulumda `.env` dosyanı örnekle ezme; aşağıdaki ayarları mevcut dosyana ekle.
 
-### 2. `.env` dosyasını düzenle
+### 2. Veri dizinini ve `.env` dosyasını hazırla
 
-Önce **Linux sunucunda** Docker socket grubunu öğren:
+Sentinel artık `65532:65532` ile çalışır. Standart Linux Docker kurulumunda
+yeni veri dizinini oluştur. Mevcut veriler için önce
+[geçiş adımlarını](docs/configuration.md#mevcut-docker-kurulumunu-taşıma) uygula.
 
 ```sh
-stat -c '%g' /var/run/docker.sock
+test -e ./data || sudo install -d -m 0700 -o 65532 -g 65532 ./data
 ```
 
-`.env` içindeki şu alanları doldur. `DOCKER_GID` için yukarıdaki komutun sayısal
-çıktısını; adres için kendi alan adını kullan:
+`.env` içinde kendi alan adını ve benzersiz parolanı kullan.
 
 ```dotenv
 ADMIN_LOGIN=admin
 ADMIN_PASSWORD='buraya-uzun-benzersiz-parolanı-yaz'
-DOCKER_GID=999
 AUTH_COOKIE_SECURE=true
 AUTH_ALLOWED_ORIGINS=https://sentinel.example.com
 TRUST_PROXY_HEADERS=false
 ```
 
-`999` örnektir; her sunucuda aynı olmaz. Parola en az 8 karakter, en fazla
+Parola en az 8 karakter, en fazla
 72 byte olmalıdır. Tek tırnak `.env` içindeki `$` ve `#` gibi karakterlerin
 olduğu gibi okunmasını sağlar; parolan tek tırnak içeriyorsa uygun şekilde kaçır.
 
@@ -66,10 +66,10 @@ Cloudflare veya başka bir proxy varsa gerçek istemci IP'sini ayrıca kontrol e
 İlk kurulumda Telegram ve container ölçümlerini kapalı, `SYSTEMD_UNITS` değerini
 boş bırakabilirsin. `PORT`, `DB_PATH` ve host mount yollarını Compose zaten ayarlar.
 
-> Mevcut Compose, özellik kapalı olsa da `docker.sock` bağlar. Bu socket host
-> üzerinde yüksek yetki verir; salt okunur mount bu yetkiyi kısıtlamaz.
-> Kısıtlı Docker API proxy’sine geçerken doğrudan socket bağlantısını kaldır
-> ve host kökü üzerinden erişimi de kontrol et. [Yetki değerlendirmesi](docs/assessment.md#s01-docker-ve-host-yetkileri)
+> **Güncellemeden önce** Docker ölçümleri açıksa operatörün sağladığı
+> [kısıtlı proxy adresini](docs/container-metrics.md#docker-api-erişimi)
+> `CONTAINER_API_URL` olarak ayarla. Servis veya SSH günlükleri için gerekirse
+> `JOURNAL_GID` tanımla. Compose Docker grubunu ve doğrudan soketi kullanmaz.
 
 ### 3. Başlat ve HTTPS adresini bağla
 
@@ -118,6 +118,9 @@ veritabanı sorunu varsa logları kontrol et.
 
 ## Güncelleme ve günlük kullanım
 
+Root kullanan sürümden ilk geçişte [veri izinlerini ve izleme ayarlarını](docs/configuration.md#mevcut-docker-kurulumunu-taşıma)
+kontrol et. İmajı değiştirmek kısa bir izleme kesintisine yol açar.
+
 | İşlem | Komut |
 |---|---|
 | `.env` değişikliğini uygula | `docker compose up -d --build --force-recreate sentinel` |
@@ -161,7 +164,7 @@ Linux host ölçümlerini [salt okunur kontrollerle](docs/linux-validation.md) a
 make test
 make vet
 make build
-docker compose config --quiet  # Compose için önce DOCKER_GID değerini doldur.
+docker compose config --quiet
 ```
 
 ## Ayrıntılı rehberler

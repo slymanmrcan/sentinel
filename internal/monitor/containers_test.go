@@ -7,15 +7,60 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/slymanmrcan/sentinel/internal/config"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (fn roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
 	return fn(request)
+}
+
+func TestContainerProxyOnlyMode(t *testing.T) {
+	cfg := config.Config{DockerSocket: "disabled"}
+	if c := New(nil, cfg); c.Containers().Enabled || c.containerSrc != nil {
+		t.Fatal("disabled metrics should not create a Docker client")
+	}
+	cfg.ContainerMetrics = true
+	c := New(nil, cfg)
+	if snapshot := c.Containers(); c.containerSrc != nil || !snapshot.Enabled || snapshot.Available || !strings.Contains(snapshot.Message, "CONTAINER_API_URL") {
+		t.Fatalf("missing proxy should report configuration error without a socket client: %+v", snapshot)
+	}
+
+	var redirect atomic.Bool
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.RequestURI {
+		case "GET /containers/json?all=true":
+			if redirect.Load() {
+				http.Redirect(w, r, "/other", http.StatusFound)
+				return
+			}
+			_, _ = io.WriteString(w, `[{"Id":"abcdef","State":"running"}]`)
+		case "GET /containers/abcdef/stats?stream=false&one-shot=true":
+			_, _ = io.WriteString(w, `{"pids_stats":{"current":3}}`)
+		default:
+			t.Errorf("unexpected Docker request: %s %s", r.Method, r.RequestURI)
+			http.NotFound(w, r)
+		}
+	}))
+	defer proxy.Close()
+	cfg.ContainerAPIURL = proxy.URL
+	c = New(nil, cfg)
+	c.collectContainers(t.Context())
+	if snapshot := c.Containers(); !snapshot.Available || len(snapshot.Containers) != 1 || snapshot.Containers[0].PIDs != 3 {
+		t.Fatalf("proxy sample unavailable: %+v", snapshot)
+	}
+	redirect.Store(true)
+	c.collectContainers(t.Context())
+	if c.Containers().Available {
+		t.Fatal("redirect should leave container metrics unavailable")
+	}
 }
 
 func TestDockerContainerSourceCollectsCPUAndMemory(t *testing.T) {

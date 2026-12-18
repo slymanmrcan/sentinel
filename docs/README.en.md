@@ -83,8 +83,8 @@ proxy on the shared Docker network. Go is only needed for native development.
 ```bash
 test -f .env || cp .env.example .env
 chmod 600 .env
-stat -c '%g' /var/run/docker.sock
-# Edit .env: set ADMIN_PASSWORD, DOCKER_GID to the numeric stat output,
+test -e ./data || sudo install -d -m 0700 -o 65532 -g 65532 ./data
+# Edit .env: set ADMIN_PASSWORD,
 # AUTH_COOKIE_SECURE=true and AUTH_ALLOWED_ORIGINS to your HTTPS origin.
 docker network inspect infra_net >/dev/null 2>&1 || docker network create infra_net
 docker compose config --quiet
@@ -96,20 +96,28 @@ Wait for the first collection before checking health. Configure the proxy to
 forward to `sentinel:8000` over HTTP, with HTTPS on its public endpoint.
 Check the proxy trust conditions above before enabling forwarded headers.
 
-`DOCKER_GID` is a Compose setting, not an application setting. Set it from the
-socket on the Linux server. The sample leaves it empty to avoid assuming a host
-specific group ID. `SYSTEMD_UNITS` is also empty until you choose service names.
+**Upgrading from a root-based installation** requires a maintenance window.
+Before stopping Sentinel, check the proxy and journal settings below. Stop
+Sentinel and back up the entire data directory with permissions. On standard
+Linux Docker, use `sudo chown -R 65532:65532 ./data` and `sudo chmod 0700 ./data`
+on the dedicated directory before starting the new image. Use the mapped host
+IDs for user namespaces. Confirm two fresh samples and all enabled features.
 
 Compose exposes port `8000` only on the external `infra_net`; it does not
 publish a host port. The container uses a read-only root filesystem, dropped
 capabilities, no-new-privileges, and read-only host inspection mounts.
 
-Container telemetry is disabled by default in configuration, but the current
-Compose file mounts `docker.sock`. Direct socket access grants highly privileged
-daemon access, including when mounted read-only. If using a restricted HTTP
-proxy instead, remove the socket mount and verify the host root mount does
-not leave an alternate path to the daemon. No separate override file is included.
-See [container metrics](container-metrics.md).
+Compose runs as `65532:65532` with a private PID namespace. It no longer uses
+`DOCKER_GID` or a direct Docker socket mount. Container telemetry is opt-in.
+Set `CONTAINER_METRICS_ENABLED=true` and `CONTAINER_API_URL` to an existing
+restricted proxy allowing only the [two GET requests](container-metrics.md#docker-api-erişimi).
+If the URL is missing, host collection continues and Containers shows a warning.
+
+For service or SSH logs, set `JOURNAL_GID` to the numeric host `systemd-journal`
+group ID if needed. Never use group 0 or the Docker group. The host root mount
+is still required for disk discovery and systemd. Check socket permissions
+including nonstandard daemon paths. Some protected mounts and port owners may
+be unavailable to the unprivileged user.
 
 The interval selector in **Containers** changes the Docker collection timer and
 persists the selected `15s`, `30s`, `45s`, `1m`, or `2m` value in DuckDB.

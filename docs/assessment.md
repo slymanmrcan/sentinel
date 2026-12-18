@@ -190,26 +190,36 @@ onayı olmadan harici servis kurma.
 
 ### S01 Docker ve host yetkileri
 
-**Kod.** [Compose](../docker-compose.yml) container ölçümleri kapalıyken de
-`docker.sock`, `/:/host/root:ro`, `/proc`, `/sys`, systemd ve D-Bus yollarını
-bağlar. PID alanı host ile paylaşılır. [İmaj](../Dockerfile) ve Compose
-ayrı bir kullanıcı belirtmez. Varsayılan root kullanımı ve gerçek erişimler
-kurulumda doğrulanmalı. Salt okunur dosya sistemi ve kaldırılan yetenekler
-[Docker API yetkisini](https://docs.docker.com/engine/security/) sınırlamaz.
+**Önceki kurulum.** Ölçümler kapalıyken de root olarak çalışan Sentinel'e
+Docker soketi, Docker grubu ve host PID alanı veriliyordu. Salt okunur
+dosya sistemi [Docker API yetkisini](https://docs.docker.com/engine/security/)
+sınırlamıyordu.
+
+**Değişiklik.** [Compose](../docker-compose.yml) ve [imaj](../Dockerfile)
+`65532:65532` kullanır. Host PID paylaşımı, doğrudan Docker, systemd ve
+D-Bus bağlantıları kaldırıldı. Docker ölçümleri için operatörün sağladığı
+kısıtlı proxy seçildi. [Geçiş](configuration.md#mevcut-docker-kurulumunu-taşıma)
+öncesinde dizin izinlerini ve etkin özellikleri kontrol et.
 
 | Özellik | İncelenecek erişim |
 |---|---|
-| [Container toplama](container-metrics.md) | Unix socket veya iki HTTP GET yolu. URL seçimi mevcut mount'ları kaldırmaz. |
+| [Container toplama](container-metrics.md) | Compose yalnız kısıtlı proxy üzerinden iki GET isteği yapar. Doğrudan Unix soketi yerel binary'de desteklenir. |
 | [Ağ ve portlar](../internal/monitor/host_network.go) | Host PID 1 ağ alanı, süreç dosya tanımlayıcıları. `pid: host` tek başına host ağ alanını seçmez. |
 | [Diskler](../internal/monitor/filesystems_linux.go) ve [sistem bilgisi](../internal/monitor/system.go) | Mount listesi, aygıt kimliği, host kökü, süreçler, sıcaklık, işletim sistemi ve yeniden başlatma işareti |
-| [Servisler](../internal/monitor/systemd.go#L87) ve [SSH](../internal/monitor/ssh.go) | Host kökü altındaki sistem veri yolu, doğrudan `/run` yolları ve journal erişimi |
+| [Servisler](../internal/monitor/systemd.go#L87) ve [SSH](../internal/monitor/ssh.go) | Host kökü altındaki sistem veri yolu, systemd dizini ve isteğe bağlı `JOURNAL_GID` ile journal erişimi |
 
-**Karar ve kabul.** S09 referansıyla kullanım envanterini çıkar. Kullanıcıyla
-özellikleri ve en düşük gerekli yetkileri kararlaştır. İzole Linux'ta doğrudan
-ve host kökü üzerinden dolaylı daemon erişimini kontrol et. Kapalı modda ve
-kısıtlı proxy seçilirse o modda sınırsız erişim kalmamalı. Mevcut ölçümleri,
-servisleri, journal erişimini, veri yazmayı ve yeniden başlatmayı doğrula.
-S09 karşılaştırmasındaki kayıpları açıklamadan görevi kapatma.
+**İzole Linux arm64.** Etkin capability kümesi boştu, `NoNewPrivs=1` idi.
+Salt okunur birime yerleştirilen test soketine erişim veren grubu ve grup
+0'ı [başlangıç denetimi](../docker-entrypoint.sh) reddetti. Sentetik journal
+kaydı yalnız ek grupla okundu. Docker proxy adresi olmadan 30 saniye arayla
+iki yeni host örneği alındı. Geçici DuckDB ile iki açılışta sağlık kontrolü
+geçti. [Proxy testi](../internal/monitor/containers_test.go) iki GET yolunu
+ve yönlendirmelerin reddini doğruladı.
+
+**Açık doğrulama.** Üretime dağıtılmadı. Host kökü erişimi sürüyor.
+Gerçek proxy, dolaylı soket izinleri, D-Bus, journal, port sahipleri,
+diskler ve canlı ölçümler [S09 listesiyle](linux-validation.md) karşılaştırılmalı.
+Kayıpları açıklamadan görevi kapatma.
 
 **Opus taraması.** [Yetki envanteri ve en az yetkili öneri](#opus-s01-yetki-envanteri).
 

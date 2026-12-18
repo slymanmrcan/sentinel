@@ -35,6 +35,29 @@ SSH takibi için hem [Telegram](../internal/config/telegram.go) hem de
 `TELEGRAM_SSH_ENABLED` açık olmalı. Paneldeki SSH durumunu ayrıca kaydet.
 Ayarın açık olması journal kayıtlarının okunabildiğini tek başına göstermez.
 
+### Yetki değişikliği sonrası
+
+Yeni imajda UID ve birincil GID `65532`, etkin yetenekler sıfır ve
+`NoNewPrivs` değeri `1` olmalı. Ek grup yalnız gerekliyse journal grubu
+olmalı. Aşağıdaki kontroller sokete bağlanmaz ve veri yazmaz.
+
+```sh
+docker compose exec -T sentinel sh -ec '
+  id
+  grep -E "^(CapEff|NoNewPrivs):" /proc/self/status
+  test -w /data && test -w /data/metrics.db || exit 1
+  for socket in /run/docker.sock /var/run/docker.sock /host/root/run/docker.sock /host/root/var/run/docker.sock; do
+    if [ -S "$socket" ] && [ -w "$socket" ]; then
+      echo "Beklenmeyen Docker erişimi $socket"
+      exit 1
+    fi
+  done
+'
+```
+
+Gerçek servis durumunu ve varsa son journal zamanını panelden karşılaştır.
+Özel soket yollarını ayrıca denetle. Günlük içeriklerini paylaşma.
+
 ## Host ölçümleri
 
 En az iki tam toplama aralığı gözle. İlk CPU çıktısını atla. Sonraki iki

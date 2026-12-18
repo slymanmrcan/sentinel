@@ -52,7 +52,7 @@ Eski kurulumlarda `ADMIN_EMAIL` ve `AUTH_USER`, `ADMIN_LOGIN` boşsa;
 
 | Değişken | Kod varsayılanı | Compose / açıklama |
 |---|---|---|
-| `DOCKER_GID` | yok | Yalnız Compose kullanır. Linux sunucuda `stat -c '%g' /var/run/docker.sock` çıktısını yaz. Örnek dosyada bilerek boş bırakılmıştır. |
+| `JOURNAL_GID` | yok | Yalnız Compose kullanır. Gerekiyorsa hosttaki `systemd-journal` grubunun sayısal kimliği. Boş bırakınca ek grup yetkisi verilmez. |
 | `PORT` | `8000` | Compose sabit `8000` geçirir; `.env` üzerinden değiştirilmez. |
 | `DB_PATH` | `metrics.db` | Compose sabit `/data/metrics.db` geçirir; hostta `./data` içinde kalıcıdır. |
 | `HOST_PROC` | boş | Compose: `/host/proc`. Host PID 1 ağ sayaçları ve disk keşfi için kullanılır. |
@@ -61,8 +61,8 @@ Eski kurulumlarda `ADMIN_EMAIL` ve `AUTH_USER`, `ADMIN_LOGIN` boşsa;
 | `NETWORK_INTERFACES` | boş | Linux'ta boşsa donanıma bağlı ağ kartları seçilir. Doluysa yalnız belirtilen arayüzler ölçülür. Örnek olarak `eth0,ens3` kullanılabilir. Gerçek isimleri hostta `ip -br link` ile bul. |
 | `CONTAINER_METRICS_ENABLED` | `false` | Docker container ölçümlerini açar. |
 | `CONTAINER_COLLECTION_INTERVAL` | `30s` | `15s`, `30s`, `45s`, `1m`, `2m`. Panelde kaydedilen seçim restart sonrası bu başlangıç değerinin önüne geçer. |
-| `CONTAINER_API_URL` | boş | Korumalı HTTP(S) Docker API proxy adresi. Boşsa Unix socket kullanılır. URL içinde kullanıcı/parola, query veya fragment kabul edilmez. |
-| `DOCKER_SOCKET` | `/var/run/docker.sock` | API URL boşken kullanılan socket yolu. Farklı yol için Compose mount'unu da eşleştir. |
+| `CONTAINER_API_URL` | boş | Compose ile Docker ölçümleri için gerekli [kısıtlı proxy adresi](container-metrics.md#docker-api-erişimi). Doğrudan HTTP(S) adresini ver. Yönlendirme izlenmez. |
+| `DOCKER_SOCKET` | `/var/run/docker.sock` | Yerel binary, API adresi yoksa bu yolu kullanır. `disabled` soketi devre dışı bırakır. Compose bu değeri `disabled` olarak sabitler. |
 | `SYSTEMD_UNITS` | boş | En fazla 20 `.service` adı; ör. `fail2ban.service,ssh.service`. Sunucudaki gerçek unit adlarını seç. |
 | `SYSTEMD_LOG_LINES` | `8` | Servis başına son journal satırları; `1`–`50`. |
 
@@ -72,10 +72,52 @@ sanal arayüzleri olan sistemlerde listeyi açıkça belirt. Otomatik seçim
 sonuç vermezse veya listedeki bir arayüz eksikse ağ verisi kullanılamaz.
 Diğer işletim sistemlerinde boş liste tüm arayüzleri kapsar.
 
-Compose varsayılan olarak `docker.sock` bağlar. Container ölçümleri kapalı olsa da
-mount devam eder; `:ro` Docker API yetkilerini kısıtlamaz. Kısıtlı API proxy'sine
-geçersen socket mount'unu kaldır. Host kökü üzerinden kalan erişimi de
-[kontrol et](assessment.md#s01-docker-ve-host-yetkileri). [Container rehberi](container-metrics.md).
+### Mevcut Docker kurulumunu taşıma
+
+**Çalışan sürümü durdurmadan önce** [Linux referansını](linux-validation.md)
+kaydet. Docker ölçümleri açıksa kısıtlı proxy'yi ve iki okuma iznini doğrula.
+`CONTAINER_API_URL` olmadan yalnız Docker ölçümleri kullanılamaz.
+Eski `DOCKER_GID` ayarı artık kullanılmıyor.
+
+Servis günlükleri veya Telegram SSH takibi için `getent group systemd-journal | cut -d: -f3`
+çıktısını kontrol et. Gerekiyorsa bu sayıyı `JOURNAL_GID` olarak ayarla.
+Bu grup tüm sistem günlüğüne okuma izni verebilir. Docker grubunu veya
+`0` kullanma. Hostta `65532` kimliklerinin ayrıcalıklı bir hesaba veya
+gruba ait olmadığını kontrol et. Rootless Docker veya kullanıcı eşlemesi
+varsa dizinin sahibi için eşlenmiş host kimliklerini kullan.
+
+Kesintiyi kısa tutmak için imajı mevcut sürüm çalışırken hazırla. Çalışan
+imajın kimliğini ve eski ayarları geri dönüş için sakla.
+
+```sh
+docker compose config --quiet
+docker compose build sentinel
+```
+
+**Planlı bakım sırasında** `docker compose stop sentinel` ile Sentinel'i durdur.
+`./data` dizininin tamamını izinleriyle yedekle.
+Yalnız Sentinel'e ayrılmış gerçek bir dizinde, standart
+Linux Docker kurulumunda şu tek seferlik izin değişikliğini yap.
+
+```sh
+sudo chown -R 65532:65532 ./data
+sudo chmod 0700 ./data
+docker compose up -d --no-build sentinel
+```
+
+İlk örnek için 30 saniye tanı. `docker compose exec sentinel /app/sentinel healthcheck`
+ile durumu kontrol et. Eski ölçümleri, iki yeni örneği, diskleri,
+portları, Docker satırlarını ve etkin günlükleri [yeniden kontrol et](linux-validation.md).
+Sağlık kontrolü tek başına isteğe bağlı özellikleri doğrulamaz. Geri dönüşte
+önceki imajı, Compose dosyasını, ayarları ve özgün dizin izinlerini kullan.
+
+Compose disk keşfi ve systemd için host kökünü salt okunur tutar.
+Bu bağlantı [alt bağlama noktalarını da içerebilir](https://docs.docker.com/engine/storage/bind-mounts/#recursive-mounts).
+Linux 5.12 öncesinde alt bağlamalar yazılabilir kalabilir. Hostta herkese
+açık dosyalar ve izin verilen soketler hâlâ erişilebilir. Başlangıç denetimi
+standart Docker soket yollarını kontrol eder. Özel daemon yollarının ve
+ACL'lerin erişimini ayrıca doğrula. Korumalı dizinlerde kapasite, diğer
+kullanıcıların portlarında süreç adı veya PID eksik olabilir.
 
 ## HTTPS ve proxy
 

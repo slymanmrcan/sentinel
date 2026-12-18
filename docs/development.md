@@ -50,7 +50,7 @@
 | Belgeler | Dosya, başlık ve satır bağlantılarını kontrol et. Kart sırasını, kimliklerini, bağımlılıkları ve kabul ölçütlerini kaynakla karşılaştır. Uygulama derlemesi gerekmez. |
 | Go | `gofmt -l .` çıktısı boş olmalı. İlgili paket testleri, `go test ./...`, `go test -race ./...`, `go vet ./...`, `golangci-lint run ./...`, `make build` |
 | Panel | `node --test tests/dashboard.test.cjs` ve etkilenen gösterim için regresyon senaryoları |
-| Dağıtım | `node --test tests/deployment.test.cjs`, izole kopyada örnek ayarlar ve test için sayısal `DOCKER_GID` ile `docker compose config --quiet`, ardından `docker build -t sentinel:validation .` |
+| Dağıtım | `node --test tests/deployment.test.cjs`, izole kopyada `docker compose --env-file .env.example config --quiet`, ardından `docker build -t sentinel:validation .` |
 | Araç zinciri ve güvenlik | `make vulncheck` ile govulncheck, hedef Linux mimarisinde CGO açık derleme ve geçici DuckDB ile okuma/yazma testi |
 | Entegrasyon | Göreve göre gerçek journal, cgroup, proxy veya hata senaryolarını izole ortamda sına. Üretim karşılaştırmaları için [salt okunur listeyi](linux-validation.md) kullan. |
 

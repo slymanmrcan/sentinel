@@ -116,6 +116,13 @@ test('disk and network rates keep fractions below one byte per second', () => {
     }
 });
 
+test('missing Docker proxy configuration is visible even before the first sample', () => {
+    const d = dashboard();
+    d.run(`renderContainers({enabled:true, available:false, message:'Set CONTAINER_API_URL', containers:[]});`);
+    assert.equal(d.element('containerStatus').textContent, 'Set CONTAINER_API_URL');
+    assert.equal(d.element('overviewContainerCard').dataset.state, 'critical');
+});
+
 test('an empty Docker inventory is not proof all workloads are healthy', () => {
     const d = dashboard();
     d.run(`renderContainers({enabled:true,available:true,collected_at:new Date().toISOString(),containers:[]});`);

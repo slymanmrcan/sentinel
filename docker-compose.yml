@@ -2,7 +2,7 @@ services:
   sentinel:
     build: .
     container_name: sentinel
-    pid: "host"
+    user: "65532:65532"
     restart: unless-stopped
     read_only: true
     init: true
@@ -50,7 +50,8 @@ services:
       - CONTAINER_METRICS_ENABLED
       - CONTAINER_COLLECTION_INTERVAL=${CONTAINER_COLLECTION_INTERVAL:-30s}
       - CONTAINER_API_URL
-      - DOCKER_SOCKET
+      # Never fall back to the local daemon if the proxy URL is missing.
+      - DOCKER_SOCKET=disabled
 
       - SYSTEMD_UNITS
       - SYSTEMD_LOG_LINES
@@ -75,26 +76,25 @@ services:
       - TELEGRAM_SSH_ENABLED
 
     volumes:
-      - ./data:/data
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
 
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host/root:ro
 
-      - /var/run/docker.sock:/var/run/docker.sock
-
-      # Host systemd runtime
-      - /run/systemd:/run/systemd:ro
-      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
-
     tmpfs:
-      - /tmp:size=16m,mode=1777
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
 
     networks:
       - infra_net
 
     group_add:
-      - "${DOCKER_GID}"
+      # Optional host systemd-journal group. Default adds no new group.
+      - "${JOURNAL_GID:-65532}"
 
 networks:
   infra_net:

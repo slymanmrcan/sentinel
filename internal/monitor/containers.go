@@ -116,10 +116,17 @@ func newContainerSource(cfg config.Config) (containerSource, bool) {
 	}
 	if cfg.ContainerAPIURL != "" {
 		return &dockerContainerSource{
-			baseURL:     cfg.ContainerAPIURL,
-			client:      &http.Client{Timeout: 8 * time.Second},
+			baseURL: cfg.ContainerAPIURL,
+			client: &http.Client{
+				Timeout: 8 * time.Second,
+				// Keep both reads on the configured proxy and its allowed paths.
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			},
 			statsPanics: recovery.Guard{Name: "container stats"},
 		}, true
+	}
+	if cfg.DockerSocket == "disabled" {
+		return nil, true
 	}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

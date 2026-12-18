@@ -16,6 +16,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 WORKDIR /app
 COPY --from=builder /app/sentinel /app/sentinel
+COPY docker-entrypoint.sh /app/
+
+# systemctl checks this path before connecting to the bus under HOST_ROOT.
+RUN ln -s /host/root/run/systemd/system /run/systemd/system
 
 # Expose HTTP port
 EXPOSE 8000
@@ -24,9 +28,12 @@ EXPOSE 8000
 ENV PORT=8000
 ENV DB_PATH=/data/metrics.db
 
-# Persistent directory volume
+# Seed a private, writable directory for new volumes. Bind mounts keep host ownership.
+RUN install -d -m 0700 -o 65532 -g 65532 /data
 VOLUME /data
+USER 65532:65532
 
 HEALTHCHECK --interval=30s --timeout=4s --start-period=15s --retries=3 CMD ["/app/sentinel", "healthcheck"]
 
+ENTRYPOINT ["/bin/sh", "/app/docker-entrypoint.sh"]
 CMD ["/app/sentinel"]

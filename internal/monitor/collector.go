@@ -63,6 +63,11 @@ type ioSample struct {
 
 func New(dataStore *store.Store, cfg config.Config) *Collector {
 	containerSrc, containerEnabled := newContainerSource(cfg)
+	message := "Container metrics are disabled"
+	if containerEnabled && containerSrc == nil {
+		message = "Set CONTAINER_API_URL to a restricted Docker API proxy to collect container metrics"
+		log.Print(message)
+	}
 	interval := cfg.ContainerInterval
 	if interval == 0 {
 		interval = 30 * time.Second
@@ -76,7 +81,7 @@ func New(dataStore *store.Store, cfg config.Config) *Collector {
 		interval:     interval,
 		intervalSet:  make(chan struct{}, 1),
 		containers: ContainerSnapshot{
-			Enabled: containerEnabled, Message: "Container metrics are disabled",
+			Enabled: containerEnabled, Message: message,
 			IntervalSec: int(interval / time.Second), Containers: []ContainerMetric{},
 		},
 		lastAnomaly:     make(map[string]time.Time),

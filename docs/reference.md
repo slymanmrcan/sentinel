@@ -177,14 +177,15 @@ mevcut systemd manager oturumundaki restart sayısını gösterir. Status sorgus
 açıldığında ayrı endpoint'ten okunur. Doğrudan hostta çalıştırıldığında
 `systemctl` ve `journalctl` PATH'te olmalıdır. Docker imajı bu araçları içerir.
 [Komut çalıştırıcısı](../internal/monitor/systemd.go#L87) varsa host kökü
-altındaki D-Bus yolunu seçer. Compose ayrıca `/run/systemd` ve sistem
-veri yolu soketini bağlar. Journal sorgusu `HOST_ROOT` ayarlıysa `--root`
+altındaki D-Bus yolunu seçer. İmajda `/run/systemd/system` host kökündeki
+dizine bağlanır. Gerekirse [journal grubunu](configuration.md#mevcut-docker-kurulumunu-taşıma)
+ayarla. Journal sorgusu `HOST_ROOT` ayarlıysa `--root`
 kullanır. Erişilemeyen durumlar panelde kullanılamıyor olarak gösterilir.
 
 ## Container telemetrisi
 
-Container ölçümleri varsayılan olarak kapalıdır. Mevcut Compose bu durumda da
-Docker socket'ini bağlar. [Container rehberi](container-metrics.md) erişim
+Container ölçümleri varsayılan olarak kapalıdır. Compose ile etkinleştirmek
+için kısıtlı proxy gerekir. [Container rehberi](container-metrics.md) erişim
 seçeneklerini, toplama aralığını, kapasite sınırlarını ve eksik veri davranışını açıklar.
 
 ## Oturum ve CSRF
