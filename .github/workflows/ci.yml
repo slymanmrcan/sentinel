@@ -18,11 +18,13 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - name: Check formatting
-        run: test -z "$(gofmt -l .)"
+        run: make fmt-check
       - name: Test with race detector
         run: go test -race -coverprofile=coverage.out ./...
       - name: Vet
         run: go vet ./...
+      - name: Lint
+        run: make lint
       - name: Dashboard and deployment regression tests
         run: node --test tests/dashboard.test.cjs tests/deployment.test.cjs
       - name: Build

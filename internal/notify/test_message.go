@@ -12,7 +12,7 @@ import (
 // Config must have been validated by config.Load.
 func SendTest(ctx context.Context, cfg config.Telegram) error {
 	if !cfg.Enabled {
-		return errors.New("Telegram kapalı: TELEGRAM_ENABLED=true ayarlayın ve servisi yeniden başlatın")
+		return errors.New("enable Telegram with TELEGRAM_ENABLED=true and restart Sentinel")
 	}
 	sender := newSender(cfg.Token, cfg.ChatID)
 	defer sender.client.CloseIdleConnections()

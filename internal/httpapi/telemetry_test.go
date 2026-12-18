@@ -50,7 +50,11 @@ func TestHealthRejectsMissingCollection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close test database: %v", err)
+		}
+	})
 	s := &Server{store: db, collector: monitor.New(db, config.Config{})}
 	w := httptest.NewRecorder()
 	s.handleHealth(w, httptest.NewRequest("GET", "/healthz", nil))

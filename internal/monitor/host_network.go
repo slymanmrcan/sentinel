@@ -3,6 +3,7 @@ package monitor
 import (
 	"bufio"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -26,7 +27,11 @@ func readHostNetworkCounters(root string) ([]gnet.IOCountersStat, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			log.Printf("closing host network counters: %v", err)
+		}
+	}()
 	result := make([]gnet.IOCountersStat, 0)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {

@@ -44,7 +44,7 @@ Son sütundaki çizgi, görevin henüz doğrulama sonucu veya commit'i olmadığ
 - [S15 · Eksik ve eski host verilerinin panelde gösterimi](docs/assessment.md#s15-eksik-ve-eski-host-verileri)
   · P1 · Panel · Tamamlandı · Eski ve eksik örnekler, gerçek sıfır ve toparlanma testleri geçti.
 - [S16 · Mevcut lint bulguları](docs/assessment.md#s16-mevcut-lint-bulguları)
-  · P2 · Kod kalitesi · Karar bekliyor · S02 öncesi ve sonrası aynı 12 bulgu.
+  · P2 · Kod kalitesi · Tamamlandı · Tekrarlanan bulgular dahil yerel lint temiz. CI aynı sürümü kullanıyor.
 - [S17 · Panel okunabilirliği](docs/assessment.md#s17-panel-okunabilirliği)
   · P2 · Panel · Tamamlandı · En küçük yazı 11 px, metin kontrastı en az 4,5:1,
   320 px ve üzerinde yatay taşma yok. `8d268c7` · Yerelde doğrulandı, üretime dağıtılmadı.

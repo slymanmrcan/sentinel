@@ -3,15 +3,24 @@ package monitor
 import (
 	"context"
 	"database/sql"
+	"io"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/shirou/gopsutil/v3/cpu"
 	gnet "github.com/shirou/gopsutil/v3/net"
 	"github.com/slymanmrcan/sentinel/internal/config"
 	"github.com/slymanmrcan/sentinel/internal/store"
 )
+
+func closeTestDB(t *testing.T, db io.Closer) {
+	t.Helper()
+	if err := db.Close(); err != nil {
+		t.Errorf("close test database: %v", err)
+	}
+}
 
 func TestRatesRequireComparableCounters(t *testing.T) {
 	before := byteCounters{"a": {100, 200}, "b": {50, 80}}
@@ -115,6 +124,13 @@ func TestHasUnavailable(t *testing.T) {
 	}
 }
 
+func TestProcessCPUSecondsPreservesLinuxIODelay(t *testing.T) {
+	times := cpu.TimesStat{User: 2, System: 0.5, Iowait: 0.25}
+	if got := processCPUSeconds(&times); got != 2.75 {
+		t.Fatalf("processCPUSeconds() = %v, want 2.75", got)
+	}
+}
+
 func TestProcessCPUPercentUsesSamplingWindow(t *testing.T) {
 	if got := processCPUPercent(14, 10, 2); got != 200 {
 		t.Fatalf("processCPUPercent() = %v, want 200", got)
@@ -129,7 +145,7 @@ func TestAlertsIgnoreOnlyUnavailableMetric(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer closeTestDB(t, db)
 	c := New(db, config.Config{})
 	c.evaluateAlerts(context.Background(), store.Metric{Timestamp: time.Now(), CPUPercent: 95, RAMPercent: 99, Unavailable: []string{"memory"}})
 	events, err := db.AlertEvents(context.Background(), 10)
@@ -146,7 +162,7 @@ func TestPartialCollectionStillStoresHistoryAndRaisesOtherAlerts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer closeTestDB(t, db)
 	c := New(db, config.Config{})
 	c.recordMetric(context.Background(), store.Metric{Timestamp: time.Now(), CPUPercent: 95, Unavailable: []string{"swap"}})
 	events, err := db.AlertEvents(context.Background(), 10)
@@ -180,12 +196,12 @@ func TestMetricWriteFailureDoesNotPreventAlertEvaluation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer closeTestDB(t, db)
 	connection, err := sql.Open("duckdb", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer connection.Close()
+	defer closeTestDB(t, connection)
 	// Make only metric persistence fail; alert rules/events remain writable.
 	if _, err := connection.Exec("DROP TABLE metrics"); err != nil {
 		t.Fatal(err)

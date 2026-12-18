@@ -86,7 +86,7 @@ func TestCollectionLoopContinuesAfterPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer closeTestDB(t, db)
 	c := New(db, config.Config{})
 	c.sampleInterval = 20 * time.Millisecond
 	var calls atomic.Int32

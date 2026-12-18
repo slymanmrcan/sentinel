@@ -117,7 +117,11 @@ func TestUnavailableMeasurementsDoNotBecomeZeroBaselines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close test database: %v", err)
+		}
+	})
 	ctx := context.Background()
 	for _, metric := range []Metric{
 		{Timestamp: time.Now().Add(-time.Minute), RAMPercent: 80},

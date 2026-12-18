@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,11 @@ func filesystemMounts(hostProc string) ([]filesystemMount, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() {
+		if err := file.Close(); err != nil {
+			log.Printf("closing filesystem mount list: %v", err)
+		}
+	}()
 	return parseFilesystemMounts(file)
 }
 

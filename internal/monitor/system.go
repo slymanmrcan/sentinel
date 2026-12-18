@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shirou/gopsutil/v3/cpu"
 	"github.com/shirou/gopsutil/v3/host"
 	gnet "github.com/shirou/gopsutil/v3/net"
 	"github.com/shirou/gopsutil/v3/process"
@@ -189,9 +190,10 @@ func (c *Collector) processesNow() ([]ProcessInfo, error) {
 		cpuTimes, timeErr := item.Times()
 		cpuPercent := float64(0)
 		if timeErr == nil {
-			current[item.Pid] = processSample{at: now, cpuTotal: cpuTimes.Total()}
+			total := processCPUSeconds(cpuTimes)
+			current[item.Pid] = processSample{at: now, cpuTotal: total}
 			if previous, ok := c.processes[item.Pid]; ok {
-				cpuPercent = processCPUPercent(cpuTimes.Total(), previous.cpuTotal, now.Sub(previous.at).Seconds())
+				cpuPercent = processCPUPercent(total, previous.cpuTotal, now.Sub(previous.at).Seconds())
 			}
 		}
 		command, _ := item.Cmdline()
@@ -209,6 +211,11 @@ func (c *Collector) processesNow() ([]ProcessInfo, error) {
 		result = result[:15]
 	}
 	return result, nil
+}
+
+// Preserve the process counters used by the inspector, including Linux block I/O delay.
+func processCPUSeconds(times *cpu.TimesStat) float64 {
+	return times.User + times.System + times.Iowait
 }
 
 func processCPUPercent(current, previous, elapsedSeconds float64) float64 {

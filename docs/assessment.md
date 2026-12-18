@@ -243,7 +243,7 @@ Geçici DuckDB ile iki parola yolu, profil değişimi, [silme hatasından sonra
 yeniden açılış ve tekrar deneme](../internal/store/auth_test.go) ve
 [çıkış hatası](../internal/httpapi/login_test.go) sınandı. macOS arm64 üzerinde
 `make test`, yarış testleri, vet ve derleme geçti. `make vulncheck` bulgu vermedi.
-S16'daki 12 lint bulgusu sürüyor. Değişen satırlarda yeni bulgu yok.
+Bu kontrol sırasında S16'daki 12 lint bulgusu sürüyordu. Değişen satırlarda yeni bulgu yoktu.
 İzole Linux arm64 ortamında tüm Go testleri ve derleme geçti. Üretime dağıtılmadı.
 
 **Çıkış düzeltmesi.** Doğrulamadan sonra bağlantı kapandığında eski kod
@@ -427,8 +427,18 @@ Go 1.27 hedefini kabul etmedi. Geçici dizinde Go 1.27.5 ile derlenen v2.16.0,
 denetlenmiyor, üç hata metni büyük harfle başlıyor ve iki yerde kullanımdan
 kaldırılan `cpuTimes.Total()` çağrılıyor.
 
-**Kabul.** İlgili testleri ve ölçüm davranışını koruyarak bulguları gider.
-Go hedefiyle uyumlu `golangci-lint run ./...` ve `make check` geçmeli.
+**Düzeltme.** Tekrarlanan uyarıların sınırı kaldırılınca macOS'ta 15 bulgu
+göründü. Yedi kapanış uyarısı testlere aitti. Linux'a özgü disk keşfinde
+de bir kapanış hatası denetlenmiyordu. Testler kapanış hatalarını raporluyor.
+Uygulama okuma sonuçlarını koruyarak kapanış hatalarını günlüğe yazıyor.
+İşlemci hesabında süreç başına kullanıcı, sistem ve Linux I/O bekleme
+süreleri toplanıyor. Yeni regresyon testi bu hesabı kapsıyor.
+
+**Doğrulama.** Yerelde `make check`, `go test -race ./...` ve derleme geçti.
+macOS ve Linux arm64 üzerinde lint sıfır bulgu verdi. İzole Linux imajında
+`go test -count=1 ./...` ve CGO ile derleme de geçti.
+[CI](../.github/workflows/ci.yml) ve yerel `make lint` aynı sabit sürümle
+çalışıyor. Kurulu linter sürümüne bağlı olarak kontrol atlanmıyor.
 
 ### S17 Panel okunabilirliği
 

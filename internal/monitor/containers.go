@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -233,17 +234,21 @@ func (s *dockerContainerSource) getJSON(ctx context.Context, path string, target
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
+	defer func() {
+		if err := response.Body.Close(); err != nil {
+			log.Printf("closing Docker API response: %v", err)
+		}
+	}()
 	if response.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		return fmt.Errorf("Docker API returned %s", response.Status)
+		return fmt.Errorf("unexpected Docker API status: %s", response.Status)
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, maxContainerResponseBytes))
 	if err := decoder.Decode(target); err != nil {
 		return err
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return fmt.Errorf("Docker API returned multiple JSON values")
+		return errors.New("multiple JSON values in Docker API response")
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
-.PHONY: all build run clean test telegram-test docker-build docker-up docker-down docker-logs fmt vet lint vulncheck check
+.PHONY: all build run clean test telegram-test docker-build docker-up docker-down docker-logs fmt fmt-check vet lint vulncheck check
 
 BINARY_NAME=bin/sentinel
+GOLANGCI_LINT_VERSION=v2.16.0
 
 all: check build
 
@@ -29,24 +30,22 @@ fmt:
 	@echo "Formatting Go code..."
 	go fmt ./...
 
+fmt-check:
+	@files=$$(gofmt -l .) || exit 1; \
+	if [ -n "$$files" ]; then echo "$$files"; echo "Run make fmt"; exit 1; fi
+
 vet:
 	@echo "Vetting Go code..."
 	go vet ./...
 
-lint: fmt vet
-	@echo "Running golangci-lint..."
-	@if command -v golangci-lint >/dev/null 2>&1; then \
-		golangci-lint run ./...; \
-	else \
-		echo "golangci-lint is not installed. You can install it from https://golangci-lint.run/"; \
-		echo "Skipping golangci-lint check."; \
-	fi
+lint:
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --max-same-issues=0 --max-issues-per-linter=0 ./...
 
 vulncheck:
 	@echo "Running vulnerability check (govulncheck)..."
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-check: fmt test vet lint vulncheck
+check: fmt-check test vet lint vulncheck
 	@echo "All quality checks completed successfully!"
 
 docker-build:
